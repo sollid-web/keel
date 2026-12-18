@@ -4,7 +4,20 @@
 
 Keel is a preflight guard and fee-attribution tool for Pharos native sponsored transactions (type `0x53`). It is a command-line tool and a small JavaScript library. It reads the chain and asks the sponsor contract itself. It never needs a private key, and nothing it checks costs gas.
 
-Pharos "Build Gasless" challenge, Track 2: preflight guard and diagnostics.
+Pharos "Build Gasless" challenge. This implementation is Track 2 only: a reusable preflight tool and SDK. It is not a sponsor policy and not a gasless app.
+
+## Implementation
+
+The brief asks for one reusable deliverable, then three proofs. This implementation answers them in that order.
+
+| What the brief asks | This implementation |
+| --- | --- |
+| Track 2. A preflight tool or SDK. | `keel` on the command line, and the `keel-pharos` library. It reads Atlantic. It does not sign. |
+| Two boundaries. At least one on chain. | On chain: C is declined and pays, budget unchanged. On chain: A's `run(0)` is approved, then reverts, and the budget still drops. Before signing: `keel preflight` refuses that revert, an ungranted sender, the wrong contract, the wrong function, attached value, and gas over the cap. |
+| One successful control from B. Not a boundary. | [`0x3a8d…3258`](https://atlantic.pharosscan.xyz/tx/0x3a8d6a7aaa798c0113121efd32cf7e907b309bb9733a4f3de5b1949ff0a23258). Sponsor paid. Sender unchanged. |
+| Source, `SUBMISSION_PROOF.md`, no private keys. | This repository. The proof file uses the brief's filename. `npm test` and `npm run prove` re-check it. No key is committed. |
+
+An unchanged copy of the starter kit is not this implementation. The kit broadcasts. This implementation decides before a signature and attributes the receipt after.
 
 ## Why anyone would use it
 
@@ -99,7 +112,7 @@ Keel builds the same 8-field `PaymentContext` the Pharos node builds from a sign
 
 The last row is the one that matters most. The sponsor would pay for it, and the budget would burn. Only a preflight that simulates the call catches it.
 
-All nine hold in `npm test`, against the starter kit's ChallengeSponsor and ReferenceApp deployed on a local chain with chain id 688689. The test also checks that no budget moved and no block was produced. [PROOF.md](PROOF.md) has the live Atlantic receipts.
+All nine hold in `npm test`, against the starter kit's ChallengeSponsor and ReferenceApp deployed on a local chain with chain id 688689. The test also checks that no budget moved and no block was produced. [SUBMISSION_PROOF.md](SUBMISSION_PROOF.md) has the live Atlantic receipts.
 
 ## Fee attribution
 
