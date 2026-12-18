@@ -17,7 +17,7 @@
     "fixtures",
     "test/localchain.mjs",
     "README.md",
-    "PROOF.md",
+    "SUBMISSION_PROOF.md",
     "LICENSE",
     "NOTICE"
   ],
