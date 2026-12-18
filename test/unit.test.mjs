@@ -106,3 +106,23 @@ test("revert names and units read plainly", () => {
 test("keel prove pins the same receipts as the fixtures", () => {
   assert.deepEqual(PINNED.map((p) => [p.hash, p.expect]), receipts.map((r) => [r.hash, r.expect]));
 });
+
+test("evidence/quota-snapshots.json agrees with the recorded Atlantic receipts", () => {
+  const snap = JSON.parse(readFileSync(new URL("../evidence/quota-snapshots.json", import.meta.url), "utf8"));
+  const byHash = Object.fromEntries(receipts.map((r) => [r.hash, r]));
+  for (const row of snap.initial) {
+    const r = byHash[row.txHash];
+    assert.ok(r, row.txHash);
+    assert.equal(row.address, r.from);
+    assert.equal(row.block, r.blockNumber - 1);
+    assert.equal(row.budgetWei, r.budgetBefore);
+    assert.equal(row.balanceWei, r.senderBefore);
+  }
+  for (const row of snap.after) {
+    const r = byHash[row.txHash];
+    assert.equal(row.block, r.blockNumber);
+    assert.equal(row.budgetWei, r.budgetAfter);
+    assert.equal(row.balanceWei, r.senderAfter);
+  }
+  assert.deepEqual(snap.initial.map((x) => [x.account, x.budgetWei]), [["C", snap.grants.C], ["A", snap.grants.A], ["B", snap.grants.B]]);
+});

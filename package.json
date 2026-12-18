@@ -16,6 +16,8 @@
     "examples",
     "fixtures",
     "test/localchain.mjs",
+    "docs",
+    "evidence",
     "README.md",
     "SUBMISSION_PROOF.md",
     "LICENSE",

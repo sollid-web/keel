@@ -1,0 +1,77 @@
+{
+ "note": "Initial account and quota snapshots for the test setup, read from Pharos Atlantic (chain 688689) at the block before the first of Keel's recorded receipts for each account. Budgets are ChallengeSponsor.remainingBudgetWei; balances are the account's own PROS. Values in wei. Copied from fixtures/atlantic-receipts.json, and test/unit.test.mjs checks that the two files agree.",
+ "chainId": 688689,
+ "sponsor": "0xfa219F1493D5ee63cEbC266327E40F0A299D431B",
+ "grants": {
+  "A": "20000000000000000",
+  "B": "10000000000000000",
+  "C": "0"
+ },
+ "initial": [
+  {
+   "account": "C",
+   "address": "0x0A1E9b2e4667C92ae7650beAED7191EaE70998BC",
+   "block": 34618156,
+   "budgetWei": "0",
+   "balanceWei": "19979000000000000",
+   "readBefore": "C names A in payerData",
+   "txHash": "0xf64029d9a33b53a0b232e4d220982fa95f6f99c40fd58e579442985a7cfcbe41"
+  },
+  {
+   "account": "A",
+   "address": "0x6bbb0A68a299f7BA0D6E68f46680FDca877C9804",
+   "block": 34618182,
+   "budgetWei": "20000000000000000",
+   "balanceWei": "19979000000000000",
+   "readBefore": "A attaches value",
+   "txHash": "0x92ab564e639f27daab14c868949ef14f7d729255cd7683afcaec4fd200393166"
+  },
+  {
+   "account": "B",
+   "address": "0x3A8216111948cbAA4b0a7dec2864754Ae1Cd520c",
+   "block": 34618199,
+   "budgetWei": "10000000000000000",
+   "balanceWei": "19979000000000000",
+   "readBefore": "B control",
+   "txHash": "0x3a8d6a7aaa798c0113121efd32cf7e907b309bb9733a4f3de5b1949ff0a23258"
+  }
+ ],
+ "after": [
+  {
+   "account": "C",
+   "address": "0x0A1E9b2e4667C92ae7650beAED7191EaE70998BC",
+   "block": 34618157,
+   "budgetWei": "0",
+   "balanceWei": "19949880000000000",
+   "readAfter": "C names A in payerData",
+   "txHash": "0xf64029d9a33b53a0b232e4d220982fa95f6f99c40fd58e579442985a7cfcbe41"
+  },
+  {
+   "account": "A",
+   "address": "0x6bbb0A68a299f7BA0D6E68f46680FDca877C9804",
+   "block": 34618183,
+   "budgetWei": "20000000000000000",
+   "balanceWei": "19951601000000000",
+   "readAfter": "A attaches value",
+   "txHash": "0x92ab564e639f27daab14c868949ef14f7d729255cd7683afcaec4fd200393166"
+  },
+  {
+   "account": "B",
+   "address": "0x3A8216111948cbAA4b0a7dec2864754Ae1Cd520c",
+   "block": 34618200,
+   "budgetWei": "9465230000000000",
+   "balanceWei": "19979000000000000",
+   "readAfter": "B control",
+   "txHash": "0x3a8d6a7aaa798c0113121efd32cf7e907b309bb9733a4f3de5b1949ff0a23258"
+  },
+  {
+   "account": "A",
+   "address": "0x6bbb0A68a299f7BA0D6E68f46680FDca877C9804",
+   "block": 34618227,
+   "budgetWei": "18500000000000000",
+   "balanceWei": "19951601000000000",
+   "readAfter": "A run(0)",
+   "txHash": "0x81b1f09637389e99d6a9e96afbc7c89f53cdc343944968f3d8bed5a62748db03"
+  }
+ ]
+}

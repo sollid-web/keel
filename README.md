@@ -45,7 +45,7 @@ Node 20 or later.
 ```bash
 git clone https://github.com/sollid-web/keel && cd keel
 npm ci                      # or: npm ci --omit=dev  for the CLI alone (only ethers)
-npm test                    # 36 tests, offline, no keys
+npm test                    # 37 tests, offline, no keys
 ```
 
 Point it at your own accounts on Atlantic. Every command below is read-only.
@@ -73,6 +73,18 @@ npm run prove
 `npm link` (or `npx .`) gives you a `keel` command. Use `--sponsor` and `--rpc` for any other sponsor or endpoint. `--json` on every command gives machine-readable output.
 
 Exit codes: `0` safe to send or every check passed, `2` sendable but wasting budget, `3` do not send or a check failed, `1` Keel could not run.
+
+## Documentation
+
+| Guide | For |
+| --- | --- |
+| [docs/SETUP.md](docs/SETUP.md) | Install, RPC endpoint, and reproducing the results with fresh A/B/C accounts |
+| [docs/USAGE.md](docs/USAGE.md) | Every command, option, output and exit code, JSON output, and the library API |
+| [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) | How preflight decides, how gas is sized, how fees are attributed, and what Keel adds to the starter kit's guard |
+| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Error messages and their fixes |
+| [SUBMISSION_PROOF.md](SUBMISSION_PROOF.md), [evidence/](evidence/) | Receipts, quota snapshots and the fee-attribution write-up |
+
+**Reviewers:** the public RPC allows 500 requests every five minutes, and `boundaries` uses a few hundred. Set `KEEL_RPC` to a dedicated Atlantic endpoint before running the live commands.
 
 ## What preflight checks
 
@@ -184,6 +196,7 @@ Also exported: `preflightRaw`, `inspect`, `attribute` (pure), `budgets`, `askSpo
 - `checkPayment` and `willPay` read the latest state. Another transaction from the same sender in the same block can still change the answer. Send one sponsored transaction per account at a time.
 - The sponsor overhead is measured on the approval path. For a refused context Keel does not report gas sizing.
 - Budget, cap, target and selector come from ChallengeSponsor's public getters. On another sponsor Keel falls back to `willPay` alone and says so.
+- Keel does not yet check the registry's water level or a pending sponsor withdrawal. The node rejects a transaction before inclusion in either case, even when Keel says send. See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md#keel-said-send-but-the-transaction-was-rejected).
 
 ## Layout
 
@@ -193,6 +206,8 @@ sdk/        library (ethers is the only runtime dependency)
 examples/   agent gate
 test/       unit tests on real Atlantic receipts, integration tests on a local chain
 fixtures/   the starter kit's contracts, compiled, plus Keel's Atlantic receipts
+docs/       setup, usage, how it works, troubleshooting
+evidence/   quota snapshots and an index of the submission evidence
 ```
 
 ## Credits
