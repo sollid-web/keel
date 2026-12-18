@@ -1,0 +1,14 @@
+Keel
+Copyright 2026 sollid-web
+
+This product includes software from the Pharos sponsored transaction challenge starter kit
+(https://github.com/code-tsao/pharos-sponsored-tx-challenge-starter-kit, commit 1f17005),
+licensed under the Apache License, Version 2.0:
+
+  sdk/vendor/sponsored_tx.js                (from lib/sponsored_tx.js, unchanged)
+  fixtures/contracts/ChallengeSponsor.sol   (from contracts/, one import path changed)
+  fixtures/contracts/ReferenceApp.sol       (from contracts/)
+  fixtures/contracts/ISponsor.sol           (from tracks/01-policy-contract/contracts/)
+  fixtures/contracts/MockRegistry.sol       (MockRegistry from test/contracts/ChallengeSponsor.t.sol)
+
+A copy of the Apache License 2.0 is at https://www.apache.org/licenses/LICENSE-2.0
