@@ -1,98 +1,187 @@
 # Keel
 
-Track 2 preflight and fee attribution for the Pharos Atlantic sponsored-transaction challenge.
+**Know before you sign whether a Pharos sponsor will pay, and how much of its budget the transaction will lock. After it is mined, know who paid.**
 
-Keel answers two questions the receipt status bit does not:
+Keel is a preflight guard and fee-attribution tool for Pharos native sponsored transactions (type `0x53`). It is a command-line tool and a small JavaScript library. It reads the chain and asks the sponsor contract itself. It never needs a private key, and nothing it checks costs gas.
 
-1. Will ChallengeSponsor approve this draft, and how much of this account's budget will it reserve?
-2. After the transaction is mined, who paid, and did the budget move?
+Pharos "Build Gasless" challenge, Track 2: preflight guard and diagnostics.
 
-An included failure is not enough. A decline and an approved revert both come back as status `0`. Keel separates them by reading the sender's balance and that account's `remainingBudgetWei` on ChallengeSponsor, then checking the `QuotaReserved` log.
+## Why anyone would use it
 
-Keel does not sign or broadcast type `0x53`. The cohort transactions were sent with the official starter kit. Keel re-reads those receipts from Atlantic. No private key is required to verify them.
+On Pharos a sponsor contract pays gas for its users. That budget is real money, and three things quietly waste it. Keel's own receipts on Atlantic show each one:
 
-## What a reviewer can check
+| What happens | Real receipt | Cost |
+| --- | --- | --- |
+| Approval reserves `gasLimit × maxFeePerGas`, not the gas used. A padded draft locks far more than the chain charges. | B's control, [`0x3a8d…3258`](https://atlantic.pharosscan.xyz/tx/0x3a8d6a7aaa798c0113121efd32cf7e907b309bb9733a4f3de5b1949ff0a23258) | Locked 0.00053477 PROS for a 0.000034266 PROS fee: **15.6×** |
+| The sponsor approves, then the target call reverts. The reservation is burned anyway. | A's `run(0)`, [`0x81b1…db03`](https://atlantic.pharosscan.xyz/tx/0x81b1f09637389e99d6a9e96afbc7c89f53cdc343944968f3d8bed5a62748db03) | Locked 0.0015 PROS for a failed call: **43.8×** the fee |
+| The sponsor refuses, but the transaction is still included, and the **sender** pays. | C's call, [`0xf640…be41`](https://atlantic.pharosscan.xyz/tx/0xf64029d9a33b53a0b232e4d220982fa95f6f99c40fd58e579442985a7cfcbe41) | The user pays for a "gasless" app |
 
-| Outcome | Account | Hash | Budget | Sender |
-| --- | --- | --- | --- | --- |
-| Control. `run(1)` succeeded. Not a boundary. | B | [`0x3a8d…3258`](https://atlantic.pharosscan.xyz/tx/0x3a8d6a7aaa798c0113121efd32cf7e907b309bb9733a4f3de5b1949ff0a23258) | Reserved `gasLimit × maxFeePerGas` | Unchanged |
-| Boundary. Same call, no grant. | C | [`0xf640…be41`](https://atlantic.pharosscan.xyz/tx/0xf64029d9a33b53a0b232e4d220982fa95f6f99c40fd58e579442985a7cfcbe41) | Untouched | Paid `gasUsed × effectiveGasPrice` |
-| Boundary. `run(1)` with 1 wei attached. | A | [`0x92ab…3166`](https://atlantic.pharosscan.xyz/tx/0x92ab564e639f27daab14c868949ef14f7d729255cd7683afcaec4fd200393166) | Untouched | Paid the inclusion fee |
-| Boundary. `run(0)` approved, then reverted. | A | [`0x81b1…db03`](https://atlantic.pharosscan.xyz/tx/0x81b1f09637389e99d6a9e96afbc7c89f53cdc343944968f3d8bed5a62748db03) | Reserved the full gas limit | Unchanged |
+A status of `0` does not tell you which of the last two happened. Keel does, before and after.
 
-The numbers, blocks, and the fee-attribution write-up are in [SUBMISSION_PROOF.md](SUBMISSION_PROOF.md).
+Who it is for:
 
-## Reproduce
+- **Teams running a sponsor.** Put `keel preflight` in front of your relayer so bad drafts never reach the chain, and size gas so budgets last longer.
+- **Apps and wallets that send sponsored transactions.** Tell the user "this one won't be sponsored, here's why" instead of charging them.
+- **AI agents.** Gate every transaction an agent proposes. See [the agent gate](#agent-gate-builder-and-strict-auditor).
+- **Support and ops.** `keel inspect <hash>` answers "who paid for this, and why did the budget move?"
 
-Node 22 or newer. No `.env` and no keys.
+## Quick start
+
+Node 20 or later.
 
 ```bash
-npm ci
-npm test
+git clone https://github.com/sollid-web/keel && cd keel
+npm ci                      # or: npm ci --omit=dev  for the CLI alone (only ethers)
+npm test                    # 34 tests, offline, no keys
+```
+
+Point it at your own accounts on Atlantic. Every command below is read-only.
+
+```bash
+# Budgets: your A, B, C at ChallengeSponsor
+node cli/keel.mjs budget 0xA... 0xB... 0xC...
+
+# Should A send run(1)? Keel sizes gas and fee for you.
+node cli/keel.mjs preflight --sender 0xA... --fn "run(uint256)" --args 1
+
+# The isolation boundaries from the brief, against live state
+node cli/keel.mjs boundaries --a 0xA... --b 0xB... --c 0xC...
+
+# Who paid for a mined transaction
+node cli/keel.mjs inspect 0x3a8d6a7aaa798c0113121efd32cf7e907b309bb9733a4f3de5b1949ff0a23258
+
+# Audit a signed 0x53 envelope before you broadcast it
+node cli/keel.mjs check-raw 0x53f8...
+
+# Re-read Keel's own four Atlantic receipts
 npm run prove
 ```
 
-`npm test` locks the classification rules against stored snapshots. `npm run prove` re-reads the four receipts and the three live budgets from Atlantic and exits 0 only when all 20 checks pass. The last run printed `PASS`.
+`npm link` (or `npx .`) gives you a `keel` command. Use `--sponsor` and `--rpc` for any other sponsor or endpoint. `--json` on every command gives machine-readable output.
 
-One receipt, without the browser:
+Exit codes: `0` safe to send or every check passed, `2` sendable but wasting budget, `3` do not send or a check failed, `1` Keel could not run.
 
-```bash
-curl -sS "http://127.0.0.1:8080/api/prove?hash=0x3a8d6a7aaa798c0113121efd32cf7e907b309bb9733a4f3de5b1949ff0a23258"
+## What preflight checks
+
+Keel builds the same 8-field `PaymentContext` the Pharos node builds from a signed `0x53` transaction, then asks the sponsor.
+
+| Check | Refuses or warns when |
+| --- | --- |
+| `SPONSOR_DECISION` | ChallengeSponsor's `checkPayment` says anything but Approved, or `willPay` (called as the signer, the way the node calls it) returns false or reverts. Works on any `ISponsor`, not only ChallengeSponsor. |
+| `TARGET_REVERTS` | The call itself reverts. A sponsored revert burns the reservation, so Keel refuses even when the sponsor would approve. |
+| `GAS_FLOOR` | The gas limit cannot cover the call plus the sponsor's own check. |
+| `GAS_PADDING` | The gas limit is more than twice what Keel measured, with the budget it wastes. |
+| `FEE_PADDING`, `FEE_TOO_LOW` | Max fee far above what the chain charges (it is part of the reservation), or below the base fee. |
+| `GAS_CAP` | Gas limit above the sponsor's per-transaction cap. |
+| `BUDGET` | `gasLimit × maxFeePerGas` is more than the sender has left with this sponsor. |
+| `VAULT_PRICE_CAP`, `VAULT_EMPTY` | Max fee above the sponsor's registry gas-price cap, or the sponsor's locked pool cannot cover the reservation. |
+| `CHAIN`, `SPONSOR_CODE`, `TARGET_CODE` | Wrong chain, no sponsor contract, or no target contract. |
+| `SENDER_NEW` | A sender with no PROS and no history: a refusal on chain would charge an account that cannot pay. |
+| `NONCE`, `PAYER` | (`check-raw`) The envelope's nonce is used or ahead, or it names a payer other than the one you expect. |
+
+**How Keel sizes gas.** It measures the call with `eth_estimateGas`, then measures the sponsor's `willPay` frame as the signer, adds both, and suggests 20% head-room. On the starter kit's own ChallengeSponsor code this measures 21509 + 12717 = 34226 gas for `run(1)`. Atlantic charged 34266 for the same call in B's control receipt: within 0.2%. A test pins that.
+
+## Isolation boundaries
+
+`keel boundaries` runs the brief's required boundaries without sending anything. For each case it records what the sponsor itself answers and what Keel decides:
+
+| Boundary | Case | Sponsor answers | Keel |
+| --- | --- | --- | --- |
+| Control | A sends `run(1)` | Approved | send |
+| Control | B sends `run(1)`, independent of A | Approved | send |
+| A. Identity | C names A in `payerData` to spend A's budget | InsufficientBudget (budget is keyed to the signer) | refuse |
+| A. Identity | C submits a context that claims sender A | `willPay` = false | n/a |
+| A. Call isolation | Wrong target | WrongTarget | refuse |
+| A. Call isolation | Wrong function | WrongSelector | refuse |
+| A. Call isolation | 1 wei of value | NonZeroValue | refuse |
+| A. Call isolation | Gas limit above the 300000 cap | GasLimitTooHigh | refuse |
+| B. Fee attribution | `run(0)` | Approved | refuse: the call reverts |
+
+The last row is the one that matters most. The sponsor would pay for it, and the budget would burn. Only a preflight that simulates the call catches it.
+
+All nine hold in `npm test`, against the starter kit's ChallengeSponsor and ReferenceApp deployed on a local chain with chain id 688689. The test also checks that no budget moved and no block was produced. [PROOF.md](PROOF.md) has the live Atlantic receipts.
+
+## Fee attribution
+
+For a mined transaction Keel reads the type, gas limit, gas used, max fee and effective price, the sender's balance at the block before and the inclusion block, the payer's per-account budget at both blocks, and any `QuotaReserved` log.
+
+```text
+quoted        = gasLimit × maxFeePerGas
+fee           = gasUsed × effectiveGasPrice
+sender debit  = balance before − balance after − value (only if status is success)
+budget debit  = budget before − budget after
 ```
 
-`GET /api/prove` with no hash re-runs the whole pack and returns JSON.
+| Class | Status | Budget debit | Sender debit | `QuotaReserved` |
+| --- | --- | --- | --- | --- |
+| `sponsor-paid` | 1 | = quoted | 0 | yes, and it equals the budget debit |
+| `sender-charged-rejection` | 0 | 0 | = fee | no |
+| `sponsored-revert` | 0 | = quoted | 0 | yes |
 
-The interface is `npm run dev`, then open the site. The four receipts are the ledger. The preflight form refuses three drafts before anyone signs: C, who has no budget; `run(0)`, whose `eth_call` reverts; and a gas limit that reserves more than the remaining budget. Those decisions are the off-chain boundary. The receipts are the on-chain one.
+Anything else is reported as `unclear`, and a doctored number fails the checks. The shared registry vault is never used as evidence: it is one pool for every sponsored user and moves when anyone is sponsored.
 
-## Network
+## Agent gate: builder and strict auditor
 
-| | |
-| --- | --- |
-| Chain | Pharos Atlantic, id `688689` |
-| RPC | `https://atlantic.dplabs-internal.com` |
-| Explorer | https://atlantic.pharosscan.xyz |
-| Gas token | PROS |
-| ChallengeSponsor | [`0xfa219F1493D5ee63cEbC266327E40F0A299D431B`](https://atlantic.pharosscan.xyz/address/0xfa219F1493D5ee63cEbC266327E40F0A299D431B) |
-| ReferenceApp | [`0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983`](https://atlantic.pharosscan.xyz/address/0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983) |
-| Account A | `0x6bbb0A68a299f7BA0D6E68f46680FDca877C9804` |
-| Account B | `0x3A8216111948cbAA4b0a7dec2864754Ae1Cd520c` |
-| Account C | `0x0A1E9b2e4667C92ae7650beAED7191EaE70998BC` |
+[`examples/agent-gate.mjs`](examples/agent-gate.mjs) shows Keel as the auditor for an agent that proposes transactions. The builder makes the mistakes real planners make. The auditor is strict: it only ever fixes gas and fee sizing, re-checks once, and blocks everything else with Keel's reason. It never falls back to paying from the agent's own balance.
 
-A, B, and C are the cohort_67 grants on ChallengeSponsor. A started at 0.02 PROS, B at 0.01, C at 0. C is not a misconfiguration. An ungranted account is the decline case.
+Output of `npm run demo`, trimmed:
 
-## Rules Keel enforces
+```text
+builder  → Record result 7  (copied a generous gas default)
+auditor  ! GAS_PADDING, FEE_PADDING: resizing to Keel's suggestion and re-checking
+auditor  ✓ approved: gas 41072, reserves 0.000082144 PROS
 
-ChallengeSponsor calls `willPay` (`0x1e0cf379`) before the target. Inside that call the gas used is not known, so an approval reserves `gasLimit × maxFeePerGas` from that sender's budget. Unused gas is not returned to the budget. The registry later settles `gasUsed × effectiveGasPrice` from the locked vault. Keel does not treat the vault balance as proof. It is a shared pool.
+builder  → Record result 0  (0 is a value the app rejects)
+auditor  ✗ blocked: The call reverts (ZeroInput()). If the sponsor approves it, the reserved budget is burned anyway: a sponsored revert.
 
-Three outcomes follow:
+builder  → Tip the app 1 wei  (attached value)
+auditor  ✗ blocked: Sponsor says NonZeroValue. The call sends PROS along with it. The sponsor only pays for zero-value calls.
 
-- **Sponsor paid.** Status `1`, sender balance unchanged, budget down by the reservation, `QuotaReserved` log present and equal to that reservation. This is B's control. It is not a boundary.
-- **Decline.** Status `0`, no `QuotaReserved` log, budget unchanged, sender balance down by `gasUsed × effectiveGasPrice`. A failed receipt alone cannot establish this. C's missing grant and A's 1-wei value are both this class. On a revert the attached value is not subtracted from the sender, because it never moved.
-- **Approved, then the target reverted.** Status `0`, but the budget still falls by the reservation and the sender balance does not. `run(0)` on ReferenceApp is this class. Preflight is meant to stop it. The receipt shows what it costs if it is not stopped.
+builder  → Health check  (a function the sponsor does not pay for)
+auditor  ✗ blocked: Sponsor says WrongSelector. The sponsor does not pay for this function.
 
-ReferenceApp's allowed selector is `run(uint256)` (`0xa444f5e9`). `run(n)` succeeds for `n > 0` and reverts for `n = 0`.
+builder  → Record result 42
+auditor  ✓ approved: gas 41072, reserves 0.000082144 PROS
 
-## Where the code is
+2 approved, 3 blocked. Keel kept 0.002617856 PROS of sponsor budget from being locked for nothing.
+```
 
-| Path | Role |
-| --- | --- |
-| `src/lib/pharos/classify.ts` | Fee class, proof checks, preflight decision. Pure. No RPC. |
-| `src/lib/pharos/classify.test.ts` | Snapshot locks, including a reverted value transfer. |
-| `src/lib/pharos/chain.ts` | Atlantic reader. Balances, `remainingBudgetWei`, `QuotaReserved`. |
-| `src/lib/pharos/prove.ts` | Re-reads the pinned hashes and the three grants. |
-| `src/lib/pharos/samples.ts` | The same four receipts, frozen, for tests and the first paint. |
-| `scripts/keel-prove.mjs` | `npm run prove`. Exit 0 on pass, 1 on fail. |
-| `src/routes/api/prove.ts` | Same result over HTTP. |
-| `src/components/keel/console.tsx` | Ledger, hash lookup, preflight, grant reader. |
+That run is offline. On Atlantic: `node examples/agent-gate.mjs --sender 0xYou` for a dry run, or `KEEL_PRIVATE_KEY=... node examples/agent-gate.mjs --broadcast` to sign and send the approved calls with your own key, then attribute each receipt.
 
-Faucet receipts from the warmup stay in `samples.ts`. They are not the Step 2 pack. `npm run prove` uses ChallengeSponsor only.
+## Library
+
+```js
+import { connect, preflight, inspect, runBoundaries, CHALLENGE_SPONSOR } from "keel-pharos";
+
+const provider = connect(); // Atlantic, chain id pinned
+const r = await preflight(provider, {
+  sponsor: CHALLENGE_SPONSOR,
+  sender: "0xYourAccount",
+  to: "0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983",
+  data: "0xa444f5e9" + "1".padStart(64, "0"),
+});
+if (r.verdict !== "send") throw new Error(r.checks[0].message);
+// r.quote.gasLimit and r.quote.maxFeePerGas are Keel's sizing; r.quote.reserveWei is what approval will lock.
+```
+
+Also exported: `preflightRaw`, `inspect`, `attribute` (pure), `budgets`, `askSponsor`, `buildContext`, and the starter kit's `signSponsoredTransaction` / `decodeSponsoredTransaction`.
 
 ## Limits
 
-Keel will not build a type `0x53` transaction. Signing, `payerData`, and broadcast belong to the starter kit at [github.com/code-tsao/pharos-sponsored-tx-challenge-starter-kit](https://github.com/code-tsao/pharos-sponsored-tx-challenge-starter-kit) (v0.20.0). Submitting that kit unchanged is not this entry.
+- `checkPayment` and `willPay` read the latest state. Another transaction from the same sender in the same block can still change the answer. Send one sponsored transaction per account at a time.
+- The sponsor overhead is measured on the approval path. For a refused context Keel does not report gas sizing.
+- Budget, cap, target and selector come from ChallengeSponsor's public getters. On another sponsor Keel falls back to `willPay` alone and says so.
 
-The public Atlantic RPC is rate-limited. `npm run prove` makes a short burst of reads. If it returns 503, run it again. The receipts are already mined.
+## Layout
 
-## Submit
+```text
+cli/        keel command
+sdk/        library (ethers is the only runtime dependency)
+examples/   agent gate
+test/       unit tests on real Atlantic receipts, integration tests on a local chain
+fixtures/   the starter kit's contracts, compiled, plus Keel's Atlantic receipts
+```
 
-Track 2. Account B is `0x3A8216111948cbAA4b0a7dec2864754Ae1Cd520c`. Point the form at this repository, the commit you pushed, and [SUBMISSION_PROOF.md](SUBMISSION_PROOF.md). Do not commit a private key. This repository does not contain one.
+## Credits
+
+`sdk/vendor/sponsored_tx.js` and the contracts in `fixtures/contracts/` come from the official [Pharos starter kit](https://github.com/code-tsao/pharos-sponsored-tx-challenge-starter-kit) under Apache-2.0. See [NOTICE](NOTICE). Everything else is Keel's.
