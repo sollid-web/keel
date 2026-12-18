@@ -38,7 +38,7 @@ test("allowed call with Keel's own sizing: send", async () => {
   assert.equal(r.quote.reserveWei, r.quote.gasLimit * r.quote.maxFeePerGas);
 });
 
-test("Keel's gas measurement matches Atlantic's real receipt within 0.5%", async () => {
+test("local fallback gas measurement is within 0.5% of the recorded control gasUsed", async () => {
   const r = await preflight(lc.provider, draft());
   const measured = r.quote.targetGas + r.quote.sponsorOverhead;
   const diff = measured > ATLANTIC_CONTROL_GAS_USED ? measured - ATLANTIC_CONTROL_GAS_USED : ATLANTIC_CONTROL_GAS_USED - measured;

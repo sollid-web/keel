@@ -10,7 +10,13 @@ npm test          # offline: unit tests on the receipts below, integration tests
 npm run prove     # live: re-reads the four receipts below from Atlantic, exits 0 only if each still classifies as recorded
 ```
 
-Keel v1's `npm run prove` last returned 20/20 against Atlantic for these receipts. The official starter kit's `./lab proof-pack` returned `PROOF_PACK_READY` with `secretScanPassed: true` and five confirmed transactions. The fifth is Account A's direct, self-paid `willPay` call ([`0xd3e6…0ce8`](https://atlantic.pharosscan.xyz/tx/0xd3e6cf7032c8574f955ae53d4a604a49287958107667cabd800b306a332f0ce8), type `0x02`), not a sponsored receipt.
+Checked against Atlantic on 18 December 2026, with no key:
+
+- `npm run prove` printed `PASS` for all four receipts below.
+- `node cli/keel.mjs boundaries` with accounts A, B and C printed `9/9` at block 34980936. Nothing was sent. Budgets were A 0.0185 PROS, B 0.00946523 PROS, C 0.
+- After this revision, `preflight` for A's `run(1)` uses Atlantic's sponsored estimate. That estimate is 44564. Keel suggests gas limit 53477 at 10 gwei, the gas limit on B's control receipt, which then used 34266. The node estimates about 30% high. This file does not call that gap 0.2%.
+
+The official starter kit's `./lab proof-pack` returned `PROOF_PACK_READY` with `secretScanPassed: true` and five confirmed transactions. The fifth is Account A's direct, self-paid `willPay` call ([`0xd3e6…0ce8`](https://atlantic.pharosscan.xyz/tx/0xd3e6cf7032c8574f955ae53d4a604a49287958107667cabd800b306a332f0ce8), type `0x02`), not a sponsored receipt.
 
 ## Read-only boundaries, live
 

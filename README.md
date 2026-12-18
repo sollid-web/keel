@@ -31,6 +31,7 @@ Node 20 or later.
 
 ```bash
 git clone https://github.com/sollid-web/keel && cd keel
+git checkout keel-submit
 npm ci                      # or: npm ci --omit=dev  for the CLI alone (only ethers)
 npm test                    # 34 tests, offline, no keys
 ```
@@ -79,7 +80,7 @@ Keel builds the same 8-field `PaymentContext` the Pharos node builds from a sign
 | `SENDER_NEW` | A sender with no PROS and no history: a refusal on chain would charge an account that cannot pay. |
 | `NONCE`, `PAYER` | (`check-raw`) The envelope's nonce is used or ahead, or it names a payer other than the one you expect. |
 
-**How Keel sizes gas.** It measures the call with `eth_estimateGas`, then measures the sponsor's `willPay` frame as the signer, adds both, and suggests 20% head-room. On the starter kit's own ChallengeSponsor code this measures 21509 + 12717 = 34226 gas for `run(1)`. Atlantic charged 34266 for the same call in B's control receipt: within 0.2%. A test pins that.
+**How Keel sizes gas.** It asks the node to estimate the sponsored transaction itself: `eth_estimateGas` with the payer set, and with `gas` held inside the sponsor's cap. Without that cap the same call reverts, because the node's default gas limit fails `GasLimitTooHigh`. On Atlantic, 18 December 2026, that estimate for `run(1)` was 44564. Keel adds 20% and suggests 53477. That is the gas limit on B's control receipt ([`0x3a8d…3258`](https://atlantic.pharosscan.xyz/tx/0x3a8d6a7aaa798c0113121efd32cf7e907b309bb9733a4f3de5b1949ff0a23258)), which then used 34266. The node estimates about 30% above the gas that was used. Keel does not claim the estimate equals gas used. Adding the plain-call estimate to a separate `willPay` estimate suggested 63171 for the same draft and would lock more budget, so Keel uses it only when the node has no sponsored estimate. A local chain has no sponsored estimate; its fallback measurement is checked offline to within 0.5% of 34266, and that check is not the Atlantic result.
 
 ## Isolation boundaries
 

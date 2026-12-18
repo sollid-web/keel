@@ -140,7 +140,35 @@ export async function preflight(provider, draft) {
     }
   }
 
-  const measured = targetGas !== null ? targetGas + (sponsorOverhead ?? 0n) : null;
+  const split = targetGas !== null ? targetGas + (sponsorOverhead ?? 0n) : null;
+  // Atlantic's eth_estimateGas understands `payer` only when `gas` is inside the sponsor's cap.
+  // That figure is the whole sponsored transaction. A node that ignores `payer` returns about the
+  // plain call, which would under-size the limit, so that answer is discarded.
+  let sponsoredEstimate = null;
+  if (state.hasCode && !targetReverts && targetGas !== null) {
+    const cap = state.maxGasLimitPerTx !== null && state.maxGasLimitPerTx > 21_000n ? state.maxGasLimitPerTx : 300_000n;
+    try {
+      const hex = await provider.send("eth_estimateGas", [
+        {
+          from: sender,
+          to,
+          data,
+          value: `0x${value.toString(16)}`,
+          payer: sponsorAddr,
+          payerData,
+          gas: `0x${cap.toString(16)}`,
+          maxFeePerGas: `0x${maxFeePerGas.toString(16)}`,
+          maxPriorityFeePerGas: `0x${priority.toString(16)}`,
+        },
+      ]);
+      const estimated = BigInt(hex);
+      if (estimated > targetGas + 1_000n && estimated <= cap) sponsoredEstimate = estimated;
+    } catch {
+      sponsoredEstimate = null;
+    }
+  }
+
+  const measured = sponsoredEstimate ?? split;
   const suggestedGasLimit = measured !== null ? ceilDiv(measured * (100n + GAS_HEADROOM_PERCENT), 100n) : null;
   const gasLimit = BigInt(draft.gasLimit ?? suggestedGasLimit ?? provisional);
   const reserveWei = gasLimit * maxFeePerGas;
@@ -171,7 +199,10 @@ export async function preflight(provider, draft) {
       const wasted = (gasLimit - suggestedGasLimit) * maxFeePerGas;
       check(checks, "GAS_PADDING", "warn", `Gas limit ${gasLimit} is ${(gasLimit * 10n) / suggestedGasLimit / 10n}× Keel's suggestion. Approval reserves the limit, not the gas used, so ${pros(wasted)} of budget is locked for nothing.`, `Use ${suggestedGasLimit}.`);
     } else {
-      check(checks, "GAS_LIMIT", "pass", `Gas limit ${gasLimit} covers the call (${targetGas}) and the sponsor check (${sponsorOverhead ?? "unmeasured"}).`);
+      const message = sponsoredEstimate !== null
+        ? `Gas limit ${gasLimit} covers the sponsored estimate (${sponsoredEstimate}).`
+        : `Gas limit ${gasLimit} covers the call (${targetGas}) and the sponsor check (${sponsorOverhead ?? "unmeasured"}).`;
+      check(checks, "GAS_LIMIT", "pass", message);
     }
   }
 
@@ -243,6 +274,7 @@ export async function preflight(provider, draft) {
       remainingWei: remainingWei ?? null,
       targetGas,
       sponsorOverhead,
+      sponsoredEstimate,
       suggestedGasLimit,
       suggestedMaxFeePerGas: suggestedMaxFee,
     },
