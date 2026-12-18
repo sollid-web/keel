@@ -191,10 +191,11 @@ export async function preflight(provider, draft) {
   // context exits willPay early, so its overhead would read low.
   const approved = answer.willPay === true;
   if (measured !== null && !targetReverts && approved) {
-    if (gasLimit < targetGas) {
-      check(checks, "GAS_FLOOR", "refuse", `Gas limit ${gasLimit} is below what the call alone needs (${targetGas}). It will run out of gas after the sponsor reserves budget.`, `Use at least ${suggestedGasLimit}.`);
-    } else if (gasLimit < measured) {
-      check(checks, "GAS_FLOOR", "warn", `Gas limit ${gasLimit} leaves no room for the sponsor's check (about ${sponsorOverhead} gas). It may run out of gas and burn the reservation.`, `Use ${suggestedGasLimit}.`);
+    if (gasLimit < measured) {
+      // willPay runs on the transaction's own gas, before the call. Below what the whole sponsored
+      // transaction needs, it runs out of gas: in willPay the sender pays for a decline, in the call
+      // the reservation burns. Either way it fails, so this is a refusal, not a warning.
+      check(checks, "GAS_FLOOR", "refuse", `Gas limit ${gasLimit} is below what the sponsored transaction needs (${measured}: the call plus the sponsor's willPay check). It will run out of gas and fail.`, `Use ${suggestedGasLimit}.`);
     } else if (suggestedGasLimit !== null && gasLimit > suggestedGasLimit * 2n) {
       const wasted = (gasLimit - suggestedGasLimit) * maxFeePerGas;
       check(checks, "GAS_PADDING", "warn", `Gas limit ${gasLimit} is ${(gasLimit * 10n) / suggestedGasLimit / 10n}× Keel's suggestion. Approval reserves the limit, not the gas used, so ${pros(wasted)} of budget is locked for nothing.`, `Use ${suggestedGasLimit}.`);
@@ -241,7 +242,7 @@ export async function preflight(provider, draft) {
   }
 
   if (BigInt(balance) === 0n && BigInt(pendingNonce) === 0n) {
-    check(checks, "SENDER_NEW", "warn", `${sender} has no PROS and has never sent. If the sponsor refuses on-chain, the sender pays the fee, and this account cannot.`, "Keep a small balance on accounts that send sponsored transactions.");
+    check(checks, "SENDER_NEW", "info", `${sender} has no PROS and has never sent. If the sponsor refuses on-chain, the sender pays the fee, and this account cannot.`, "Keep a small balance on accounts that send sponsored transactions.");
   }
 
   if (payerData && payerData !== "0x") {
