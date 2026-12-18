@@ -31,7 +31,6 @@ Node 20 or later.
 
 ```bash
 git clone https://github.com/sollid-web/keel && cd keel
-git checkout keel-submit
 npm ci                      # or: npm ci --omit=dev  for the CLI alone (only ethers)
 npm test                    # 34 tests, offline, no keys
 ```
