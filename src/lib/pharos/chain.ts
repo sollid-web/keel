@@ -1,4 +1,4 @@
-import { ATLANTIC, FAUCET_SETTLEMENT_TOPIC, SELECTORS } from "./constants.ts";
+import { ATLANTIC, FAUCET_SETTLEMENT_TOPIC, QUOTA_RESERVED_TOPIC, SELECTORS, SPONSORS } from "./constants.ts";
 import type { QuotaSlot, Report, Settlement } from "./types";
 
 type RpcTx = {
@@ -77,11 +77,41 @@ export async function allowanceAt(sponsor: string, account: string, block: strin
   }
 }
 
+export async function readBudget(
+  sponsor: string,
+  account: string,
+  block: string,
+): Promise<{ remaining: string; marker: string | null } | null> {
+  if (sponsor.toLowerCase() === SPONSORS.challenge) {
+    try {
+      const data = await rpc<string>("eth_call", [
+        { to: sponsor, data: `${SELECTORS.remainingBudget}${padAddress(account)}` },
+        block,
+      ]);
+      if (!data || data === "0x" || data.length < 66) return null;
+      return { remaining: BigInt(data).toString(), marker: null };
+    } catch {
+      return null;
+    }
+  }
+  return decodeAllowance(await allowanceAt(sponsor, account, block));
+}
+
 function decodeSettlement(logs: RpcLog[] | undefined, sender: string): Settlement | null {
   if (!logs) return null;
   for (const log of logs) {
     const topics = log.topics ?? [];
     const data = log.data ?? "0x";
+    if (topics[0] === QUOTA_RESERVED_TOPIC && topics.length >= 3 && data.length >= 130) {
+      const user = `0x${topics[1].slice(26)}`.toLowerCase();
+      if (user !== sender) continue;
+      return {
+        user,
+        period: BigInt(topics[2]).toString(),
+        charged: BigInt(`0x${data.slice(2, 66)}`).toString(),
+        remaining: BigInt(`0x${data.slice(66, 130)}`).toString(),
+      };
+    }
     if (topics[0] !== FAUCET_SETTLEMENT_TOPIC || topics.length < 3 || data.length < 194) continue;
     const user = `0x${topics[1].slice(26)}`.toLowerCase();
     if (user !== sender) continue;
@@ -108,14 +138,12 @@ export async function loadReport(hash: string): Promise<Report> {
   const previous = `0x${(block - 1n).toString(16)}`;
   const sender = (tx.from || receipt.from || "").toLowerCase();
   const payer = (tx.payer || receipt.payer || "").toLowerCase();
-  const [before, after, allowanceBeforeRaw, allowanceAfterRaw] = await Promise.all([
+  const [before, after, budgetBefore, budgetAfter] = await Promise.all([
     rpc<string>("eth_getBalance", [sender, previous]),
     rpc<string>("eth_getBalance", [sender, tx.blockNumber]),
-    payer ? allowanceAt(payer, sender, previous) : Promise.resolve(null),
-    payer ? allowanceAt(payer, sender, tx.blockNumber) : Promise.resolve(null),
+    payer ? readBudget(payer, sender, previous) : Promise.resolve(null),
+    payer ? readBudget(payer, sender, tx.blockNumber) : Promise.resolve(null),
   ]);
-  const beforeDecoded = decodeAllowance(allowanceBeforeRaw);
-  const afterDecoded = decodeAllowance(allowanceAfterRaw);
   return {
     hash,
     live: true,
@@ -132,9 +160,9 @@ export async function loadReport(hash: string): Promise<Report> {
     value: hexQty(tx.value),
     senderBefore: hexQty(before),
     senderAfter: hexQty(after),
-    allowanceBefore: beforeDecoded?.remaining ?? null,
-    allowanceAfter: afterDecoded?.remaining ?? null,
-    allowanceMarker: afterDecoded?.marker ?? beforeDecoded?.marker ?? null,
+    allowanceBefore: budgetBefore?.remaining ?? null,
+    allowanceAfter: budgetAfter?.remaining ?? null,
+    allowanceMarker: budgetAfter?.marker ?? budgetBefore?.marker ?? null,
     settlement: decodeSettlement(receipt.logs, sender),
     blockNumber: Number(block),
     input: tx.input || "0x",
@@ -142,7 +170,7 @@ export async function loadReport(hash: string): Promise<Report> {
 }
 
 export async function readAllowance(sponsor: string, account: string): Promise<QuotaSlot> {
-  const decoded = decodeAllowance(await allowanceAt(sponsor, account, "latest"));
+  const decoded = await readBudget(sponsor, account, "latest");
   return {
     account: account.toLowerCase(),
     remaining: decoded?.remaining ?? null,

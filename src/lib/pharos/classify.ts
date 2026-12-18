@@ -10,9 +10,10 @@ export function attribute(report: Report): Attribution {
   const maxFee = bi(report.maxFeePerGas);
   const price = bi(report.effectiveGasPrice);
   const value = bi(report.value);
+  const valueMoved = report.status === 1 ? value : 0n;
   const quotedQuota = gasLimit * maxFee;
   const actualFee = gasUsed * price;
-  const senderDebit = bi(report.senderBefore) - bi(report.senderAfter) - value;
+  const senderDebit = bi(report.senderBefore) - bi(report.senderAfter) - valueMoved;
   const allowanceDebit =
     report.allowanceBefore !== null && report.allowanceAfter !== null
       ? bi(report.allowanceBefore) - bi(report.allowanceAfter)
@@ -37,7 +38,7 @@ export function attribute(report: Report): Attribution {
     feeClass = "sponsor-paid";
     headline = "Sponsor paid. Quota locked the gas limit, not the gas used.";
     detail =
-      "The call succeeded and the sender's PHRS did not move. Allowance fell by gasLimit × maxFeePerGas. Execution burned less than that, but the quota was reserved up front.";
+      "The call succeeded and the sender's PROS did not move. Allowance fell by gasLimit × maxFeePerGas. Execution burned less than that, but the quota was reserved up front.";
   } else if (report.status === 1 && senderUntouched && allowanceDebit !== null && allowanceDebit > 0n) {
     feeClass = "sponsor-paid";
     headline = "Sponsor paid. The sender's balance held still.";
@@ -73,7 +74,7 @@ export function attribute(report: Report): Attribution {
     );
   }
   notes.push(
-    "The sponsor proxy's own PHRS balance often stays at zero. The pool sits locked in the registry, so that balance is not proof of who paid.",
+    "The sponsor proxy's own PROS balance often stays at zero. The pool sits locked in the registry, so that balance is not proof of who paid.",
   );
 
   return {
@@ -257,6 +258,17 @@ export function proofChecks(report: Report): ProofCheck[] {
   });
 
   return checks;
+}
+
+export function step2Covered(reports: Report[]): boolean {
+  const classes = new Set(reports.map((report) => attribute(report).feeClass));
+  const senders = new Set(reports.map((report) => report.from.toLowerCase()));
+  return (
+    classes.has("sponsor-paid") &&
+    classes.has("sender-charged-rejection") &&
+    classes.has("sponsored-revert") &&
+    senders.size >= 3
+  );
 }
 
 export function runsAreIndependent(reports: Report[]): boolean {

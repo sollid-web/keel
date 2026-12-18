@@ -1,4 +1,4 @@
-import { KNOWN_SENDER, SAMPLES, SECOND_SPENDER, SPONSORS } from "./constants.ts";
+import { COHORT, KNOWN_SENDER, REFERENCE_APP, RUN_REVERT, RUN_SUCCESS, SAMPLES, SECOND_SPENDER, SPONSORS } from "./constants.ts";
 import type { Report } from "./types";
 
 /** Verified against Atlantic at the blocks these transactions landed in. */
@@ -109,9 +109,120 @@ export const REPEAT_REJECTED_SNAPSHOT: Report = {
   input: "0x06040618",
 };
 
+export const CONTROL_SNAPSHOT: Report = {
+  hash: SAMPLES.control,
+  live: false,
+  type: "0x53",
+  status: 1,
+  from: COHORT.b,
+  to: REFERENCE_APP,
+  payer: SPONSORS.challenge,
+  payerData: "0x",
+  gasLimit: "53477",
+  gasUsed: "34266",
+  maxFeePerGas: "10000000000",
+  effectiveGasPrice: "1000000000",
+  value: "0",
+  senderBefore: "19979000000000000",
+  senderAfter: "19979000000000000",
+  allowanceBefore: "10000000000000000",
+  allowanceAfter: "9465230000000000",
+  allowanceMarker: null,
+  settlement: {
+    user: COHORT.b,
+    period: "1",
+    charged: "534770000000000",
+    remaining: "9465230000000000",
+  },
+  blockNumber: 34618200,
+  input: RUN_SUCCESS,
+};
+
+export const DECLINED_SNAPSHOT: Report = {
+  hash: SAMPLES.declined,
+  live: false,
+  type: "0x53",
+  status: 0,
+  from: COHORT.c,
+  to: REFERENCE_APP,
+  payer: SPONSORS.challenge,
+  payerData:
+    "0x0000000000000000000000006bbb0a68a299f7ba0d6e68f46680fdca877c98040000000000000000000000000000000000000000000000000000000000000001",
+  gasLimit: "150000",
+  gasUsed: "29120",
+  maxFeePerGas: "10000000000",
+  effectiveGasPrice: "1000000000",
+  value: "0",
+  senderBefore: "19979000000000000",
+  senderAfter: "19949880000000000",
+  allowanceBefore: "0",
+  allowanceAfter: "0",
+  allowanceMarker: null,
+  settlement: null,
+  blockNumber: 34618157,
+  input: RUN_SUCCESS,
+};
+
+export const TAMPER_SNAPSHOT: Report = {
+  hash: SAMPLES.tamper,
+  live: false,
+  type: "0x53",
+  status: 0,
+  from: COHORT.a,
+  to: REFERENCE_APP,
+  payer: SPONSORS.challenge,
+  payerData: "0x",
+  gasLimit: "150000",
+  gasUsed: "27399",
+  maxFeePerGas: "10000000000",
+  effectiveGasPrice: "1000000000",
+  value: "1",
+  senderBefore: "19979000000000000",
+  senderAfter: "19951601000000000",
+  allowanceBefore: "20000000000000000",
+  allowanceAfter: "20000000000000000",
+  allowanceMarker: null,
+  settlement: null,
+  blockNumber: 34618183,
+  input: RUN_SUCCESS,
+};
+
+export const REVERT_SNAPSHOT: Report = {
+  hash: SAMPLES.revert,
+  live: false,
+  type: "0x53",
+  status: 0,
+  from: COHORT.a,
+  to: REFERENCE_APP,
+  payer: SPONSORS.challenge,
+  payerData: "0x",
+  gasLimit: "150000",
+  gasUsed: "34233",
+  maxFeePerGas: "10000000000",
+  effectiveGasPrice: "1000000000",
+  value: "0",
+  senderBefore: "19951601000000000",
+  senderAfter: "19951601000000000",
+  allowanceBefore: "20000000000000000",
+  allowanceAfter: "18500000000000000",
+  allowanceMarker: null,
+  settlement: {
+    user: COHORT.a,
+    period: "2",
+    charged: "1500000000000000",
+    remaining: "18500000000000000",
+  },
+  blockNumber: 34618227,
+  input: RUN_REVERT,
+};
+
 export const SNAPSHOTS: Record<string, Report> = {
   [SAMPLES.approved]: APPROVED_SNAPSHOT,
   [SAMPLES.rejected]: REJECTED_SNAPSHOT,
   [SAMPLES.repeatApproved]: REPEAT_APPROVED_SNAPSHOT,
   [SAMPLES.repeatRejected]: REPEAT_REJECTED_SNAPSHOT,
+  [SAMPLES.control]: CONTROL_SNAPSHOT,
+  [SAMPLES.declined]: DECLINED_SNAPSHOT,
+  [SAMPLES.tamper]: TAMPER_SNAPSHOT,
+  [SAMPLES.revert]: REVERT_SNAPSHOT,
 };

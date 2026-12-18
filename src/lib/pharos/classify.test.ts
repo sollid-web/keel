@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { attribute, decidePreflight, proofChecks, runsAreIndependent } from "./classify.ts";
 import {
   APPROVED_SNAPSHOT,
   REJECTED_SNAPSHOT,
   REPEAT_APPROVED_SNAPSHOT,
   REPEAT_REJECTED_SNAPSHOT,
+  TAMPER_SNAPSHOT,
+  REVERT_SNAPSHOT,
+  CONTROL_SNAPSHOT,
+  DECLINED_SNAPSHOT,
 } from "./samples.ts";
+import { attribute, decidePreflight, proofChecks, runsAreIndependent, step2Covered } from "./classify.ts";
 
 test("an approved sponsorship debits the gas limit, not the gas used", () => {
   const verdict = attribute(APPROVED_SNAPSHOT);
@@ -43,6 +47,19 @@ test("the second sender repeats both rules and is not debited by the first", () 
     ]),
     true,
   );
+});
+
+test("a reverted value is not treated as a debit, and the cohort covers step 2", () => {
+  const tamper = attribute(TAMPER_SNAPSHOT);
+  assert.equal(tamper.feeClass, "sender-charged-rejection");
+  assert.equal(tamper.senderDebit, tamper.actualFee);
+  assert.equal(attribute(REVERT_SNAPSHOT).feeClass, "sponsored-revert");
+  assert.equal(attribute(CONTROL_SNAPSHOT).feeClass, "sponsor-paid");
+  assert.equal(attribute(DECLINED_SNAPSHOT).feeClass, "sender-charged-rejection");
+  assert.equal(step2Covered([CONTROL_SNAPSHOT, DECLINED_SNAPSHOT, TAMPER_SNAPSHOT, REVERT_SNAPSHOT]), true);
+  for (const snapshot of [CONTROL_SNAPSHOT, DECLINED_SNAPSHOT, TAMPER_SNAPSHOT, REVERT_SNAPSHOT]) {
+    assert.ok(proofChecks(snapshot).every((check) => check.pass));
+  }
 });
 
 test("preflight refuses a revert and an over-quota gas limit", () => {

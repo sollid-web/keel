@@ -1,6 +1,6 @@
-import { attribute, proofChecks, runsAreIndependent } from "./classify.ts";
+import { attribute, proofChecks, step2Covered } from "./classify.ts";
 import { loadReport, readAllowance } from "./chain.ts";
-import { BOUNDARY_HASHES, DEMO_ACCOUNTS, SPONSORS } from "./constants.ts";
+import { BOUNDARY_HASHES, COHORT, SPONSORS } from "./constants.ts";
 import type { Attribution, PackResult, ProofCheck, Report } from "./types";
 
 export type HashProof = {
@@ -36,20 +36,20 @@ export async function proveBoundaries(): Promise<ProveResult> {
     reports.push(await loadReport(hash));
   }
   const slots = await Promise.all([
-    readAllowance(SPONSORS.faucet, DEMO_ACCOUNTS.spent),
-    readAllowance(SPONSORS.faucet, DEMO_ACCOUNTS.repeat),
-    readAllowance(SPONSORS.faucet, DEMO_ACCOUNTS.untouched),
+    readAllowance(SPONSORS.challenge, COHORT.a),
+    readAllowance(SPONSORS.challenge, COHORT.b),
+    readAllowance(SPONSORS.challenge, COHORT.c),
   ]);
   const checks = reports.map((report) => ({ hash: report.hash, items: proofChecks(report) }));
   const flat = checks.flatMap((row) => row.items);
   const passed = flat.filter((item) => item.pass).length;
-  const independent = runsAreIndependent(reports);
+  const independent = step2Covered(reports);
   return {
     ok: passed === flat.length && independent,
     passed,
     total: flat.length,
     independent,
-    sponsor: SPONSORS.faucet,
+    sponsor: SPONSORS.challenge,
     reports,
     slots,
     checks,

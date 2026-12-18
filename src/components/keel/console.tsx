@@ -1,22 +1,23 @@
 import { useState } from "react";
 import { Anchor, ShieldAlert, ShieldCheck, TriangleAlert } from "lucide-react";
-import { attribute, controlSeparates, describeQuotaSplit, proofChecks, runsAreIndependent } from "@/lib/pharos/classify";
+import { attribute, describeQuotaSplit, proofChecks, step2Covered } from "@/lib/pharos/classify";
 import {
   ATLANTIC,
-  DEMO_ACCOUNTS,
-  KNOWN_SENDER,
+  COHORT,
+  REFERENCE_APP,
+  RUN_REVERT,
+  RUN_SUCCESS,
   SAMPLES,
-  SELECTORS,
   SPONSORS,
 } from "@/lib/pharos/constants";
 import { formatGwei, formatPhrs, shortAddr, shortHash } from "@/lib/pharos/format";
 import { inspectTx, preflightTx, readQuotas, verifyPack } from "@/lib/pharos/inspect";
 import { renderPacket } from "@/lib/pharos/packet";
 import {
-  APPROVED_SNAPSHOT,
-  REPEAT_APPROVED_SNAPSHOT,
-  REPEAT_REJECTED_SNAPSHOT,
-  REJECTED_SNAPSHOT,
+  CONTROL_SNAPSHOT,
+  DECLINED_SNAPSHOT,
+  REVERT_SNAPSHOT,
+  TAMPER_SNAPSHOT,
 } from "@/lib/pharos/samples";
 import type { FeeClass, PackResult, PreflightResult, QuotaRead, Report } from "@/lib/pharos/types";
 
@@ -30,22 +31,10 @@ type Draft = {
 };
 
 const CASES: { id: string; label: string; hash: string; run: string; snapshot: Report }[] = [
-  { id: "approved", label: "Run 1 approved", run: "Run 1", hash: SAMPLES.approved, snapshot: APPROVED_SNAPSHOT },
-  { id: "rejected", label: "Run 1 rejected", run: "Run 1", hash: SAMPLES.rejected, snapshot: REJECTED_SNAPSHOT },
-  {
-    id: "repeat-approved",
-    label: "Run 2 approved",
-    run: "Run 2",
-    hash: SAMPLES.repeatApproved,
-    snapshot: REPEAT_APPROVED_SNAPSHOT,
-  },
-  {
-    id: "repeat-rejected",
-    label: "Run 2 rejected",
-    run: "Run 2",
-    hash: SAMPLES.repeatRejected,
-    snapshot: REPEAT_REJECTED_SNAPSHOT,
-  },
+  { id: "control", label: "B control", run: "Control", hash: SAMPLES.control, snapshot: CONTROL_SNAPSHOT },
+  { id: "declined", label: "C declined", run: "Boundary", hash: SAMPLES.declined, snapshot: DECLINED_SNAPSHOT },
+  { id: "tamper", label: "A value refused", run: "Boundary", hash: SAMPLES.tamper, snapshot: TAMPER_SNAPSHOT },
+  { id: "revert", label: "A revert burned quota", run: "Boundary", hash: SAMPLES.revert, snapshot: REVERT_SNAPSHOT },
 ];
 
 type Tone = "ok" | "bad" | "warn" | "neutral";
@@ -65,24 +54,24 @@ const toneClass: Record<Tone, string> = {
 };
 
 export function KeelConsole() {
-  const [hash, setHash] = useState<string>(SAMPLES.approved);
-  const [report, setReport] = useState<Report>(APPROVED_SNAPSHOT);
+  const [hash, setHash] = useState<string>(SAMPLES.control);
+  const [report, setReport] = useState<Report>(CONTROL_SNAPSHOT);
   const [reading, setReading] = useState(false);
   const [readError, setReadError] = useState<string | null>(null);
   const [preflight, setPreflight] = useState<PreflightResult | null>(null);
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>({
-    sponsor: SPONSORS.faucet,
-    from: KNOWN_SENDER,
-    to: SPONSORS.faucet,
-    data: SELECTORS.currentPeriod,
+    sponsor: SPONSORS.challenge,
+    from: COHORT.b,
+    to: REFERENCE_APP,
+    data: RUN_SUCCESS,
     gasLimit: "60000",
-    maxFeeGwei: "1",
+    maxFeeGwei: "10",
   });
-  const [accountA, setAccountA] = useState<string>(DEMO_ACCOUNTS.spent);
-  const [accountB, setAccountB] = useState<string>(DEMO_ACCOUNTS.untouched);
-  const [quotaSponsor, setQuotaSponsor] = useState<string>(SPONSORS.faucet);
+  const [accountA, setAccountA] = useState<string>(COHORT.a);
+  const [accountB, setAccountB] = useState<string>(COHORT.b);
+  const [quotaSponsor, setQuotaSponsor] = useState<string>(SPONSORS.challenge);
   const [quota, setQuota] = useState<QuotaRead | null>(null);
   const [readingQuota, setReadingQuota] = useState(false);
   const [quotaError, setQuotaError] = useState<string | null>(null);
@@ -108,12 +97,12 @@ export function KeelConsole() {
 
   function applyPreset(kind: "fit" | "over" | "revert") {
     setDraft({
-      sponsor: SPONSORS.faucet,
-      from: KNOWN_SENDER,
-      to: SPONSORS.faucet,
-      data: kind === "revert" ? "0xdeadbeef" : SELECTORS.currentPeriod,
-      gasLimit: kind === "over" ? "15000000" : "60000",
-      maxFeeGwei: "1",
+      sponsor: SPONSORS.challenge,
+      from: kind === "revert" ? COHORT.a : kind === "over" ? COHORT.c : COHORT.b,
+      to: REFERENCE_APP,
+      data: kind === "revert" ? RUN_REVERT : RUN_SUCCESS,
+      gasLimit: kind === "over" ? "150000" : "60000",
+      maxFeeGwei: "10",
     });
     setPreflight(null);
     setCheckError(null);
@@ -174,8 +163,7 @@ export function KeelConsole() {
   const ledger = CASES.map((item) => pack?.reports.find((report) => report.hash === item.hash) ?? item.snapshot);
   const ledgerChecks = ledger.flatMap((report) => proofChecks(report));
   const ledgerPassed = ledgerChecks.filter((check) => check.pass).length;
-  const controlOk = pack ? controlSeparates(pack.slots) : null;
-  const independent = runsAreIndependent(ledger);
+  const controlOk = step2Covered(ledger);
   const packet = renderPacket({
     reports: ledger,
     slots: pack?.slots ?? [],
@@ -200,9 +188,7 @@ export function KeelConsole() {
           </p>
           <h1 className="mt-2 text-4xl font-semibold tracking-tight sm:text-5xl">Keel</h1>
           <p className="mt-3 max-w-2xl text-lg leading-snug text-muted">
-            An approved sponsor on Atlantic is charged for the gas limit, not the gas used. A rejection that
-            still lands charges the sender. Keel proves both rules on two accounts, and it refuses a reverting
-            call before you sign.
+            An approved call on ChallengeSponsor reserves the gas limit, not the gas used. A decline still lands and charges the sender. If the sponsor approves a call that then reverts, the quota burns anyway. These four receipts are your A, B, and C.
           </p>
           <button
             type="button"
@@ -215,17 +201,18 @@ export function KeelConsole() {
           <p className="mt-3 font-mono text-sm text-muted">
             {ledgerPassed}/{ledgerChecks.length} checks
             {pack ? " · just read from Atlantic" : " · from verified snapshots"}
-            {independent ? " · run 2 was not debited by run 1" : " · the two runs are not independent"}
+            {controlOk ? " · B, C, and the revert are all present" : " · a required outcome is missing"}
           </p>
           {packError ? <p className="mt-2 text-sm text-bad">{packError}. The snapshots stay on screen.</p> : null}
         </div>
       </header>
 
       <section className="mt-8">
-        <h2 className="text-2xl font-semibold">Same boundaries, second account</h2>
+        <h2 className="text-2xl font-semibold">Your three accounts</h2>
         <p className="mt-2 max-w-2xl text-muted">
-          Run 2 is a later block and a different sender, with the same gas limit and the same price. The
-          allowance debit and the sender debit match run 1 to the wei. That is the rule, not one lucky receipt.
+          B’s success is the control, not a boundary. C had no budget, so the same call was declined and C paid
+          the gas. A’s attached value was refused the same way. A’s <span className="font-mono">run(0)</span> was
+          approved, then reverted, and the budget still dropped by the gas limit.
         </p>
         <div className="mt-4 overflow-hidden rounded-2xl border border-line bg-surface">
           {CASES.map((item) => (
@@ -245,8 +232,8 @@ export function KeelConsole() {
               .join(" · ")}
             .{" "}
             {controlOk
-              ? "The untouched account is still ahead of both spenders."
-              : "They match. That is a new period refilling each slot, not one shared pool. The receipts above are unchanged, and run 2 still started full after run 1 had already been charged."}
+              ? "A, B, and C are separate grants. C is still at zero."
+              : "The four receipts do not yet show a sponsored success, a decline, and an approved revert."}
           </p>
         ) : null}
       </section>
@@ -374,9 +361,9 @@ export function KeelConsole() {
           here is cheaper than a quota debit.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
-          <Preset label="Fits the quota" onClick={() => applyPreset("fit")} />
-          <Preset label="15,000,000 gas" onClick={() => applyPreset("over")} />
-          <Preset label="Call will revert" onClick={() => applyPreset("revert")} />
+          <Preset label="B would succeed" onClick={() => applyPreset("fit")} />
+          <Preset label="C has no budget" onClick={() => applyPreset("over")} />
+          <Preset label="A run(0) reverts" onClick={() => applyPreset("revert")} />
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <Field label="Sponsor" value={draft.sponsor} onChange={(sponsor) => setDraft({ ...draft, sponsor })} />
@@ -413,9 +400,8 @@ export function KeelConsole() {
       <section className="mt-8 rounded-2xl border border-line bg-surface p-4 sm:p-6">
         <h2 className="text-2xl font-semibold">Account B stays usable</h2>
         <p className="mt-2 max-w-2xl text-muted">
-          Quota is stored per address on the warmup sponsor. A and the second spender have already been charged
-          0.00012 PHRS each. The control address has not. If this were one pool, the control would have moved
-          with them.
+          These are the ChallengeSponsor grants. A started at 0.02 PROS, B at 0.01, and C at zero. A decline
+          leaves C at zero. B’s control did not move A.
         </p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <Field label="Sponsor" value={quotaSponsor} onChange={setQuotaSponsor} />
@@ -467,9 +453,8 @@ export function KeelConsole() {
 
       <section className="mt-8 mb-6 text-sm leading-relaxed text-muted">
         <p>
-          Chain {ATLANTIC.chainId}. Warmup sponsor {shortAddr(SPONSORS.faucet)}. Core sponsor{" "}
-          {shortAddr(SPONSORS.core)}. The core sponsor does not expose allowanceOf — paste it above and Keel
-          will say so, instead of guessing from the vault.
+          Chain {ATLANTIC.chainId}. ChallengeSponsor {shortAddr(SPONSORS.challenge)}. ReferenceApp{" "}
+          {shortAddr(REFERENCE_APP)}. The faucet sponsor is only the warmup. Paste a ChallengeSponsor hash above.
         </p>
         <p className="mt-3">
           <a className="text-signal underline" href="https://forms.gle/7hU3vY5B9r3NMEKi7" target="_blank" rel="noreferrer">

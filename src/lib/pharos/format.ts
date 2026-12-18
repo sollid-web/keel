@@ -6,7 +6,7 @@ export function formatPhrs(wei: string): string {
   const whole = value / base;
   const frac = (value % base).toString().padStart(18, "0").replace(/0+$/, "");
   const body = frac ? `${whole.toString()}.${frac}` : whole.toString();
-  return `${negative ? "-" : ""}${body} PHRS`;
+  return `${negative ? "-" : ""}${body} PROS`;
 }
 
 export function formatGwei(wei: string): string {
