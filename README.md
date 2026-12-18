@@ -45,7 +45,7 @@ Node 20 or later.
 ```bash
 git clone https://github.com/sollid-web/keel && cd keel
 npm ci                      # or: npm ci --omit=dev  for the CLI alone (only ethers)
-npm test                    # 34 tests, offline, no keys
+npm test                    # 36 tests, offline, no keys
 ```
 
 Point it at your own accounts on Atlantic. Every command below is read-only.
@@ -82,14 +82,14 @@ Keel builds the same 8-field `PaymentContext` the Pharos node builds from a sign
 | --- | --- |
 | `SPONSOR_DECISION` | ChallengeSponsor's `checkPayment` says anything but Approved, or `willPay` (called as the signer, the way the node calls it) returns false or reverts. Works on any `ISponsor`, not only ChallengeSponsor. |
 | `TARGET_REVERTS` | The call itself reverts. A sponsored revert burns the reservation, so Keel refuses even when the sponsor would approve. |
-| `GAS_FLOOR` | The gas limit cannot cover the call plus the sponsor's own check. |
+| `GAS_FLOOR` | The gas limit is below what the whole sponsored transaction needs, the call plus `willPay`. Refused: it would run out of gas. |
 | `GAS_PADDING` | The gas limit is more than twice what Keel measured, with the budget it wastes. |
 | `FEE_PADDING`, `FEE_TOO_LOW` | Max fee far above what the chain charges (it is part of the reservation), or below the base fee. |
 | `GAS_CAP` | Gas limit above the sponsor's per-transaction cap. |
 | `BUDGET` | `gasLimit × maxFeePerGas` is more than the sender has left with this sponsor. |
 | `VAULT_PRICE_CAP`, `VAULT_EMPTY` | Max fee above the sponsor's registry gas-price cap, or the sponsor's locked pool cannot cover the reservation. |
 | `CHAIN`, `SPONSOR_CODE`, `TARGET_CODE` | Wrong chain, no sponsor contract, or no target contract. |
-| `SENDER_NEW` | A sender with no PROS and no history: a refusal on chain would charge an account that cannot pay. |
+| `SENDER_NEW` | (info only) A sender with no PROS and no history: a refusal on chain would charge an account that cannot pay. |
 | `NONCE`, `PAYER` | (`check-raw`) The envelope's nonce is used or ahead, or it names a payer other than the one you expect. |
 
 **How Keel sizes gas.** It asks the node to estimate the sponsored transaction itself: `eth_estimateGas` with the payer set, and with `gas` held inside the sponsor's cap. Without that cap the same call reverts, because the node's default gas limit fails `GasLimitTooHigh`. On Atlantic, 18 December 2026, that estimate for `run(1)` was 44564. Keel adds 20% and suggests 53477. That is the gas limit on B's control receipt ([`0x3a8d…3258`](https://atlantic.pharosscan.xyz/tx/0x3a8d6a7aaa798c0113121efd32cf7e907b309bb9733a4f3de5b1949ff0a23258)), which then used 34266. The node estimates about 30% above the gas that was used. Keel does not claim the estimate equals gas used. Adding the plain-call estimate to a separate `willPay` estimate suggested 63171 for the same draft and would lock more budget, so Keel uses it only when the node has no sponsored estimate. A local chain has no sponsored estimate; its fallback measurement is checked offline to within 0.5% of 34266, and that check is not the Atlantic result.

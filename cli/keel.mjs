@@ -232,9 +232,13 @@ async function main() {
     out(HELP);
     return v.help ? 0 : 1;
   }
-  const provider = connect({ rpc: v.rpc ?? process.env.KEEL_RPC ?? ATLANTIC.rpc, chainId: v["chain-id"] ?? ATLANTIC.chainId });
+  const expectedChain = BigInt(v["chain-id"] ?? ATLANTIC.chainId);
+  const provider = connect({ rpc: v.rpc ?? process.env.KEEL_RPC ?? ATLANTIC.rpc, chainId: expectedChain });
   const sponsor = getAddress(v.sponsor ?? CHALLENGE_SPONSOR);
   try {
+    // staticNetwork means ethers never asks the node its chain id, so ask once here.
+    const actualChain = BigInt(await provider.send("eth_chainId", []));
+    if (actualChain !== expectedChain) fail(`the RPC is chain ${actualChain}, not ${expectedChain}. Fix --rpc or pass --chain-id.`);
     switch (command) {
       case "preflight":
         return await cmdPreflight(provider, v, sponsor);

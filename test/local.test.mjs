@@ -114,6 +114,22 @@ test("a gas limit below what the call needs is refused", async () => {
   assert.ok(ids(r, "refuse").includes("GAS_FLOOR"));
 });
 
+test("a gas limit that covers the call but not willPay on top is refused", async () => {
+  const probe = await preflight(lc.provider, draft());
+  const between = probe.quote.targetGas + probe.quote.sponsorOverhead / 2n;
+  const r = await preflight(lc.provider, draft({ gasLimit: between }));
+  assert.equal(r.verdict, "refuse", JSON.stringify(r.checks));
+  assert.ok(ids(r, "refuse").includes("GAS_FLOOR"));
+});
+
+test("a fresh account with budget but no PROS is not held back", async () => {
+  const fresh = "0x00000000000000000000000000000000000f2e5a";
+  await (await lc.contracts.sponsor.grantInitialBudget([fresh], 10n ** 16n)).wait();
+  const r = await preflight(lc.provider, draft({ sender: fresh }));
+  assert.equal(r.verdict, "send", JSON.stringify(r.checks));
+  assert.ok(ids(r, "info").includes("SENDER_NEW"));
+});
+
 test("a sponsor with no code is refused", async () => {
   const r = await preflight(lc.provider, draft({ sponsor: lc.addresses.empty }));
   assert.equal(r.verdict, "refuse");
