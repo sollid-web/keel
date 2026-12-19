@@ -23,6 +23,8 @@
 }
 
 * { box-sizing: border-box; }
+main, .footer { overflow-x: clip; }
+.hero-inner > *, .tool > *, .use-grid > *, .cards3 > *, .stats > *, .who-grid > * { min-width: 0; }
 html { scroll-behavior: smooth; }
 body { margin: 0; font-family: var(--sans); color: var(--ink); background: var(--paper); line-height: 1.55; -webkit-font-smoothing: antialiased; }
 a { color: var(--teal-ink); }
@@ -129,8 +131,9 @@ h2 { font-size: clamp(32px, 4.2vw, 50px); letter-spacing: -.035em; line-height: 
 .in-view .burn { animation: burn 2.4s ease-in-out 1.4s infinite; }
 @keyframes burn { 0%, 100% { filter: saturate(1) brightness(1); } 50% { filter: saturate(1.4) brightness(1.15); } }
 .flow { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; margin-top: auto; margin-bottom: 18px; }
-.flow .node { font-weight: 700; font-size: 14px; padding: 10px 12px; border-radius: 12px; border: 1px dashed #cbd5e1; text-align: center; line-height: 1.2; }
-.flow .node small { display: block; font: 500 11px var(--mono); color: var(--ink-3); margin-top: 3px; }
+.flow .node { min-width: 0; font-weight: 700; font-size: 14px; padding: 10px 12px; border-radius: 12px; border: 1px dashed #cbd5e1; text-align: center; line-height: 1.2; }
+.flow .node small { display: block; font: 500 11.5px var(--mono); color: var(--ink-3); margin-top: 4px; overflow-wrap: anywhere; line-height: 1.4; }
+.flow .track { min-width: 40px; }
 .flow .node-hot { border: 1px solid #fca5a5; background: #fef2f2; color: var(--red-ink); }
 .track { position: relative; height: 2px; background: repeating-linear-gradient(90deg, #cbd5e1 0 6px, transparent 6px 12px); }
 .coin { position: absolute; top: -6px; left: 100%; width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fde68a, #f59e0b); box-shadow: 0 0 12px rgba(245, 158, 11, .7); opacity: 0; }
@@ -164,7 +167,7 @@ h2 { font-size: clamp(32px, 4.2vw, 50px); letter-spacing: -.035em; line-height: 
 /* TOOLS */
 .tool { display: grid; grid-template-columns: 420px 1fr; gap: 0; background: var(--card); border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--shadow); overflow: hidden; }
 .tool-form { padding: 28px; border-right: 1px solid var(--line); background: linear-gradient(180deg, #fbfdfe, #f7fafc); }
-.tool-out { padding: 28px; min-height: 460px; position: relative; }
+.tool-out { padding: 28px; min-height: 420px; position: relative; }
 .field { display: block; }
 .field span, .field-label { display: block; font-size: 13px; font-weight: 700; color: var(--ink-2); margin: 0 0 8px; }
 .field-label { margin-top: 20px; }
@@ -229,7 +232,9 @@ input:focus { border-color: var(--teal); box-shadow: 0 0 0 4px rgba(20, 184, 166
 /* who paid diagram */
 .payflow { display: grid; grid-template-columns: 1fr 120px 1fr; align-items: center; margin-bottom: 18px; }
 .pnode { border: 1px dashed #cbd5e1; border-radius: 14px; padding: 14px; text-align: center; transition: all .4s; }
-.pnode b { display: block; font-size: 15px; } .pnode small { font: 500 12px var(--mono); color: var(--ink-3); }
+.pnode { min-width: 0; }
+.pnode b { display: block; font-size: 15px; } .pnode small { display: block; font: 500 12px var(--mono); color: var(--ink-3); overflow-wrap: anywhere; line-height: 1.5; }
+.pnode small.amt { color: var(--ink); font-weight: 700; margin-top: 4px; }
 .pnode.paid { border: 1px solid; box-shadow: 0 10px 30px -14px currentColor; }
 .pnode.paid.sponsor { color: var(--teal-ink); background: #f0fdfa; border-color: #99f6e4; }
 .pnode.paid.sender { color: var(--red-ink); background: #fef2f2; border-color: #fecaca; }
@@ -311,6 +316,23 @@ input:focus { border-color: var(--teal); box-shadow: 0 0 0 4px rgba(20, 184, 166
   .nav-links { display: none; }
 }
 @media (max-width: 640px) {
+
+  main, .footer { overflow-x: clip; }
+  .wrap, .hero-inner, .stats { padding-left: 16px; padding-right: 16px; }
+  .tool-form, .tool-out { padding: 18px; }
+  .tool-out { min-height: 0; }
+  .placeholder { position: static; padding: 28px 16px; }
+  .code-card pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+  .term-body { font-size: 12px; min-height: 240px; }
+  .payflow { grid-template-columns: 1fr 44px 1fr; }
+  .plink { margin: 0 6px; }
+  .pnode { padding: 12px 8px; }
+  .pnode b { font-size: 14px; }
+  .flow { grid-template-columns: 1fr 48px 1fr; gap: 8px; }
+  .flow .node { font-size: 13px; padding: 10px 8px; }
+  .stat .num { font-size: 28px; }
+  .hero h1 { font-size: 46px; }
+  .nav { padding: 10px 16px; }
   .hero { padding-top: 64px; }
   .section { padding: 72px 0; }
   .verdicts, .who-grid { grid-template-columns: 1fr; }

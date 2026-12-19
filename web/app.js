@@ -365,8 +365,16 @@ function setupWhoPaid() {
     chips.querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === b));
     runWhoPaid();
   });
-  $("#wp-run").addEventListener("click", runWhoPaid);
-  $("#wp-hash").addEventListener("keydown", (e) => { if (e.key === "Enter") runWhoPaid(); });
+  const input = $("#wp-hash");
+  const btn = $("#wp-run");
+  const sync = () => { btn.disabled = input.value.trim() === ""; };
+  input.addEventListener("input", () => { chips.querySelectorAll("button").forEach((x) => x.classList.remove("active")); sync(); });
+  btn.addEventListener("click", runWhoPaid);
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && input.value.trim()) runWhoPaid(); });
+  // Start on B's control receipt so the first press, or the first look, shows a real answer.
+  const first = chips.querySelector("button");
+  if (first) { input.value = first.dataset.hash; first.classList.add("active"); }
+  sync();
 }
 
 const CLASS_COPY = {
@@ -401,7 +409,7 @@ async function runWhoPaid() {
     await done();
     errorBox(out, "Keel couldn't read that transaction.", error?.shortMessage ?? error?.message ?? String(error));
   } finally {
-    btn.disabled = false;
+    btn.disabled = $("#wp-hash").value.trim() === "";
   }
 }
 
@@ -410,8 +418,10 @@ function renderWhoPaid(out, hash, r, a) {
   const node = el("div", { class: "result" });
   node.append(verdictBlock(copy.kind, copy.title, a.headline));
 
-  const senderNode = el("div", { class: `pnode${copy.who === "sender" ? " paid sender" : ""}` }, el("b", {}, "Sender"), el("small", {}, short(r.from)), el("small", {}, `paid ${pros(a.senderDebitWei)}`));
-  const sponsorNode = el("div", { class: `pnode${copy.who === "sponsor" ? " paid sponsor" : copy.who === "burn" ? " paid burn" : ""}` }, el("b", {}, "Sponsor budget"), el("small", {}, r.payer ? short(r.payer) : "no payer"), el("small", {}, a.budgetDebitWei === null ? "budget n/a" : `moved ${pros(a.budgetDebitWei)}`));
+  const senderNode = el("div", { class: `pnode${copy.who === "sender" ? " paid sender" : ""}` },
+    el("b", {}, "Sender"), el("small", {}, short(r.from)), el("small", {}, "paid"), el("small", { class: "amt" }, pros(a.senderDebitWei)));
+  const sponsorNode = el("div", { class: `pnode${copy.who === "sponsor" ? " paid sponsor" : copy.who === "burn" ? " paid burn" : ""}` },
+    el("b", {}, "Sponsor budget"), el("small", {}, r.payer ? short(r.payer) : "no payer"), el("small", {}, "budget moved"), el("small", { class: "amt" }, a.budgetDebitWei === null ? "n/a" : pros(a.budgetDebitWei)));
   const link = el("div", { class: `plink ${copy.who === "sender" ? "to-right" : "to-left"}` }, copy.who ? el("i") : null);
   node.append(el("div", { class: "payflow" }, sponsorNode, link, senderNode));
 
@@ -513,6 +523,19 @@ function setupRpcSetting() {
   setTimeout(show, 2500);
 }
 
+/* ---------------------------------------------------------------- run a tool once when it is first seen */
+
+function autoRunWhenSeen(selector, run) {
+  const target = $(selector);
+  if (!target || !("IntersectionObserver" in window)) return;
+  const io = new IntersectionObserver((entries) => {
+    if (!entries.some((e) => e.isIntersecting)) return;
+    io.disconnect();
+    run();
+  }, { threshold: 0.35 });
+  io.observe(target);
+}
+
 /* ---------------------------------------------------------------- start */
 
 async function main() {
@@ -524,6 +547,8 @@ async function main() {
   await loadReceipts();
   setupWhoPaid();
   setupProof();
+  autoRunWhenSeen("#check", runPreflight);
+  autoRunWhenSeen("#who", () => { if ($("#wp-hash").value.trim()) runWhoPaid(); });
   await refreshBlock();
   setInterval(() => { if (!document.hidden) refreshBlock(); }, 20_000);
 }
