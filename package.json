@@ -31,7 +31,8 @@
     "keel": "node cli/keel.mjs",
     "prove": "node cli/keel.mjs prove",
     "demo": "node examples/agent-gate.mjs --local",
-    "compile-fixtures": "node fixtures/compile.mjs"
+    "compile-fixtures": "node fixtures/compile.mjs",
+    "build:web": "node scripts/build-web.mjs"
   },
   "keywords": [
     "pharos",

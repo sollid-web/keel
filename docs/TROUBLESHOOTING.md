@@ -11,7 +11,7 @@ Find the message you see, then the fix. Keel writes its own errors as `keel: <me
 | `npm ci` says the lock file is out of sync | `package.json` was edited without updating the lock file | Use the committed files as they are, or run `npm install` once to refresh the lock. |
 | A native-module warning from ganache during tests | ganache falls back to plain Node | Harmless. The tests mute it. |
 | `npm audit` lists vulnerabilities | `ethers` depends on `ws`, and the dev tools have their own | `ws` is only used for WebSocket providers. Keel uses HTTP. The dev tools never run in the CLI. Nothing here blocks use. |
-| A hosting service fails with `vite: command not found` | An earlier version of this repository was a web app. Keel is now a CLI and library with no web build. | Remove the hosting project's link to this repository, or ignore it. |
+| Vercel fails with `vite: command not found` | The Vercel project still has the old Vite preset or build command saved. | `vercel.json` sets the build. If Vercel still runs Vite, set Framework Preset to **Other** and clear the Build Command and Output Directory overrides in the project settings, then redeploy. |
 
 ## Network and RPC
 
@@ -109,3 +109,12 @@ The transaction would work, but it locks more budget than it needs.
 | Waiting for a receipt times out | Atlantic is slow or the RPC dropped the transaction. Run `keel inspect <hash>` later before resending. |
 
 Still stuck? Run the command again with `--json` and look at `checks[].message` and `checks[].fix` for every check, not only the first.
+
+## Live page
+
+| Problem | Fix |
+| --- | --- |
+| The badge says "Atlantic unreachable" | The public RPC is down or rate-limited. Open the footer's RPC setting and enter another Atlantic endpoint. The page also tries the site's own read-only relay. |
+| A tool says "Couldn't reach Pharos Atlantic" | Same as above. The message lists what it tried. |
+| Results differ from the README's numbers | The page reads the chain now. Budgets and fees change as accounts spend. |
+

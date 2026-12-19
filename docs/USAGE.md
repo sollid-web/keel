@@ -8,6 +8,7 @@ Keel has two faces: the `keel` command and the `keel-pharos` JavaScript library.
 - [JSON output](#json-output)
 - [Library](#library)
 - [Agent gate example](#agent-gate-example)
+- [Web page](#web-page)
 
 ## Command line
 
@@ -234,3 +235,32 @@ KEEL_PRIVATE_KEY=0x... node examples/agent-gate.mjs --broadcast  # live Atlantic
 ```
 
 Options: `--sponsor`, `--target`, `--rpc` (or `KEEL_RPC`). `--broadcast` reads the key from `KEEL_PRIVATE_KEY` only, never prints or stores it, and spends real sponsor budget. The local chain cannot run `0x53` transactions, so `--broadcast` does not work with `--local`. Unlike the CLI, the example does not check the endpoint's chain id.
+
+## Web page
+
+The live page at [keel-eight-olive.vercel.app](https://keel-eight-olive.vercel.app) runs the same `sdk/` code in the browser. It has three live tools:
+
+- **Will the sponsor pay?** Runs `preflight` for Account A, B, C or any address, on `run(1)`, `run(0)`, `run(1)` with value, a too-small gas limit, or a padded one.
+- **Who paid?** Runs `inspect` on any Atlantic hash, or on the four recorded receipts.
+- **Proof.** Re-reads the four recorded receipts from Atlantic, like `npm run prove`.
+
+How it's built and served:
+
+| Piece | Where | Notes |
+| --- | --- | --- |
+| Page | `web/index.html`, `web/styles.css`, `web/app.js` | Plain HTML, CSS and a JavaScript module. No framework. |
+| Library | `sdk/`, copied unchanged | Loaded through an import map that points `ethers` at `vendor/ethers.min.js`. |
+| Build | `node scripts/build-web.mjs` (or `npm run build:web`) | Writes `dist/`. Needs `ethers` installed. |
+| RPC | the browser calls Atlantic directly | If that fails, the page falls back to `/api/rpc` on the same site. |
+| Relay | `api/rpc.js` | A Vercel function that forwards only read methods (`eth_call`, `eth_getBalance`, `eth_getTransactionReceipt` and similar) and refuses everything else, including `eth_sendRawTransaction`. Set `ATLANTIC_RPC_URL` to use a dedicated endpoint. |
+| Hosting | `vercel.json` | Install `npm ci --omit=dev`, build `node scripts/build-web.mjs`, output `dist`, no framework. |
+
+To preview it on your machine:
+
+```bash
+npm run build:web
+npx serve dist        # or any static file server; the relay only runs on Vercel
+```
+
+The footer's RPC setting lets a visitor point the page at another Atlantic endpoint. It is stored in their own browser only.
+

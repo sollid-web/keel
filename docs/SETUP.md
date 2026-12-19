@@ -27,7 +27,7 @@ Check the install offline. This needs no network and no keys:
 npm test
 ```
 
-Expected: `# pass 37`, `# fail 0`. The tests deploy the starter kit's own `ChallengeSponsor` and `ReferenceApp` on a local chain with chain id 688689 and run every check against them.
+Expected: `# pass 40`, `# fail 0`. The tests deploy the starter kit's own `ChallengeSponsor` and `ReferenceApp` on a local chain with chain id 688689 and run every check against them.
 
 ## Make `keel` a command (optional)
 

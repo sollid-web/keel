@@ -2,6 +2,8 @@
 
 **Know before you sign whether a Pharos sponsor will pay, and how much of its budget the transaction will lock. After it is mined, know who paid.**
 
+**Try it live: [keel-eight-olive.vercel.app](https://keel-eight-olive.vercel.app)** runs Keel's real preflight and fee attribution against Pharos Atlantic from your browser. Read-only: no wallet, no key, nothing is sent.
+
 Keel is a preflight guard and fee-attribution tool for Pharos native sponsored transactions (type `0x53`). It is a command-line tool and a small JavaScript library. It reads the chain and asks the sponsor contract itself. It never needs a private key, and nothing it checks costs gas.
 
 Pharos "Build Gasless" challenge. This implementation is Track 2 only: a reusable preflight tool and SDK. It is not a sponsor policy and not a gasless app.
@@ -45,7 +47,7 @@ Node 20 or later.
 ```bash
 git clone https://github.com/sollid-web/keel && cd keel
 npm ci                      # or: npm ci --omit=dev  for the CLI alone (only ethers)
-npm test                    # 37 tests, offline, no keys
+npm test                    # 40 tests, offline, no keys
 ```
 
 Point it at your own accounts on Atlantic. Every command below is read-only.
@@ -82,6 +84,7 @@ Exit codes: `0` safe to send or every check passed, `2` sendable but wasting bud
 | [docs/USAGE.md](docs/USAGE.md) | Every command, option, output and exit code, JSON output, and the library API |
 | [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) | How preflight decides, how gas is sized, how fees are attributed, and what Keel adds to the starter kit's guard |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Error messages and their fixes |
+| [Live page](https://keel-eight-olive.vercel.app) | Preflight, who paid and the four receipts, live in the browser. How it's built: [docs/USAGE.md](docs/USAGE.md#web-page) |
 | [SUBMISSION_PROOF.md](SUBMISSION_PROOF.md), [evidence/](evidence/) | Receipts, quota snapshots and the fee-attribution write-up |
 
 **Reviewers:** the public RPC allows 500 requests every five minutes, and `boundaries` uses a few hundred. Set `KEEL_RPC` to a dedicated Atlantic endpoint before running the live commands.
@@ -207,6 +210,9 @@ examples/   agent gate
 test/       unit tests on real Atlantic receipts, integration tests on a local chain
 fixtures/   the starter kit's contracts, compiled, plus Keel's Atlantic receipts
 docs/       setup, usage, how it works, troubleshooting
+web/        the live page (static; loads sdk/ unchanged in the browser)
+api/        read-only RPC relay for the page, refuses every write
+scripts/    build-web.mjs, which builds the page into dist/
 evidence/   quota snapshots and an index of the submission evidence
 ```
 
