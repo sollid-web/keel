@@ -7,8 +7,15 @@ const CHAIN_ID = 688689n;
 const DEFAULT_RPC = "https://atlantic.dplabs-internal.com";
 const RELAY = "/api/rpc";
 const EXPLORER = "https://atlantic.pharosscan.xyz";
-const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const ACCOUNTS = {
+  A: "0x6bbb0A68a299f7BA0D6E68f46680FDca877C9804",
+  B: "0x3A8216111948cbAA4b0a7dec2864754Ae1Cd520c",
+  C: "0x0A1E9b2e4667C92ae7650beAED7191EaE70998BC",
+};
+const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+const still = () => motionQuery.matches;
 const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -25,22 +32,31 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 const short = (h) => (h ? `${h.slice(0, 6)}…${h.slice(-4)}` : "");
-const sleep = (ms) => new Promise((r) => setTimeout(r, reduceMotion ? 0 : ms));
+const sleep = (ms) => new Promise((r) => setTimeout(r, still() ? 0 : ms));
+const num = (n) => Number(n).toLocaleString("en-US");
+const errText = (error) => error?.shortMessage ?? error?.message ?? String(error);
 
 /* ---------------------------------------------------------------- RPC */
 
 let connection = null; // { provider, url, label }
+let connecting = null;
 
 function userRpc() {
   try { return localStorage.getItem("keel.rpc") || DEFAULT_RPC; } catch { return DEFAULT_RPC; }
 }
 
 async function chainIdAt(url) {
-  const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }) });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const body = await res.json();
-  if (!body.result) throw new Error(body.error?.message ?? "no result");
-  return BigInt(body.result);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const res = await fetch(url, { method: "POST", signal: ctrl.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const body = await res.json();
+    if (!body.result) throw new Error(body.error?.message ?? "no result");
+    return BigInt(body.result);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function makeProvider(url) {
@@ -50,25 +66,30 @@ function makeProvider(url) {
 
 async function connect() {
   if (connection) return connection;
-  const direct = userRpc();
-  const relay = new URL(RELAY, location.href).href;
-  const tried = [];
-  for (const [url, label] of [[direct, "direct"], [relay, "relay"]]) {
-    try {
-      const id = await chainIdAt(url);
-      if (id !== CHAIN_ID) { tried.push(`${label}: chain ${id}, not 688689`); continue; }
-      connection = { provider: makeProvider(url), url, label };
-      return connection;
-    } catch (error) {
-      tried.push(`${label}: ${error.message}`);
+  if (connecting) return connecting;
+  connecting = (async () => {
+    const direct = userRpc();
+    const relay = new URL(RELAY, location.href).href;
+    const tried = [];
+    for (const [url, label] of [[direct, "direct"], [relay, "relay"]]) {
+      try {
+        const id = await chainIdAt(url);
+        if (id !== CHAIN_ID) { tried.push(`${label}: chain ${id}, not 688689`); continue; }
+        connection = { provider: makeProvider(url), url, label };
+        return connection;
+      } catch (error) {
+        tried.push(`${label}: ${error.message}`);
+      }
     }
-  }
-  throw new Error(`Couldn't reach Pharos Atlantic (${tried.join("; ")}). Try another RPC in the footer.`);
+    throw new Error(`Couldn't reach Pharos Atlantic (${tried.join("; ")}). Try another RPC under Network setting at the bottom of the page.`);
+  })();
+  try { return await connecting; } finally { connecting = null; }
 }
 
 function resetConnection() {
   if (connection) connection.provider.destroy();
   connection = null;
+  preflightCache.clear();
 }
 
 /* ---------------------------------------------------------------- live badge */
@@ -81,7 +102,9 @@ async function refreshBlock() {
     const block = await provider.getBlockNumber();
     badge.classList.add("on");
     badge.classList.remove("err");
-    text.textContent = `Atlantic · block ${block.toLocaleString("en-US")}`;
+    text.textContent = `Atlantic live, block ${num(block)}`;
+    badge.title = `Read live from Pharos Atlantic testnet, block ${num(block)}`;
+    $("#hero-block").textContent = `Atlantic block ${num(block)}`;
   } catch {
     badge.classList.remove("on");
     badge.classList.add("err");
@@ -89,156 +112,7 @@ async function refreshBlock() {
   }
 }
 
-/* ---------------------------------------------------------------- reveal + counters */
-
-function setupReveal() {
-  const targets = document.querySelectorAll(".reveal, [data-bars], [data-flow], #pipeline, #stats");
-  if (!("IntersectionObserver" in window) || reduceMotion) {
-    targets.forEach((t) => t.classList.add("in-view"));
-    document.querySelectorAll("[data-count]").forEach((n) => (n.textContent = `${n.dataset.count}${n.dataset.suffix ?? ""}`));
-    return;
-  }
-  const io = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      entry.target.classList.add("in-view");
-      entry.target.querySelectorAll?.("[data-bars], [data-flow]").forEach((n) => n.classList.add("in-view"));
-      if (entry.target.id === "stats") countUp();
-      io.unobserve(entry.target);
-    }
-  }, { threshold: 0.18 });
-  targets.forEach((t) => io.observe(t));
-}
-
-function countUp() {
-  document.querySelectorAll("[data-count]").forEach((node) => {
-    const target = Number(node.dataset.count);
-    const decimals = (node.dataset.count.split(".")[1] ?? "").length;
-    const suffix = node.dataset.suffix ?? "";
-    const start = performance.now();
-    const dur = 1400;
-    const tick = (now) => {
-      const t = Math.min(1, (now - start) / dur);
-      const eased = 1 - Math.pow(1 - t, 3);
-      node.textContent = `${(target * eased).toFixed(decimals)}${suffix}`;
-      if (t < 1) requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  });
-}
-
-/* ---------------------------------------------------------------- hero terminal */
-
-const SCRIPTS = [
-  [
-    ["cmd", 'keel preflight --sender 0x6bbb…9804 --fn "run(uint256)" --args 0'],
-    ["bad", "✗ Do not send."],
-    ["", ""],
-    ["bad", "  ✗ The call reverts (ZeroInput()). If the sponsor approves it,"],
-    ["bad", "    the reserved budget is burned anyway: a sponsored revert."],
-    ["dim", "      fix: Fix the call before you sign. A revert is not a free transaction."],
-    ["warn", "  ✓ Sponsor says Approved, and willPay returns true as the signer."],
-    ["dim", "    The sponsor would pay for it. Keel is the one that says no."],
-  ],
-  [
-    ["cmd", 'keel preflight --sender 0x6bbb…9804 --fn "run(uint256)" --args 1'],
-    ["ok", "✓ Safe to send as a sponsored transaction."],
-    ["", ""],
-    ["ok", "  ✓ Sponsor says Approved, and willPay returns true as the signer."],
-    ["ok", "  ✓ Gas limit 53477 covers the sponsored estimate (44564)."],
-    ["dim", "  gas limit  53477  (Keel suggests 53477)"],
-  ],
-  [
-    ["cmd", "keel inspect 0x81b1f096…db03"],
-    ["ok", "✓ 0x81b1f09637389e99…db03"],
-    ["warn", "  The sponsor approved it, then the call reverted. The reservation was burned anyway."],
-    ["dim", "  class      sponsored-revert (paid by sponsor)"],
-    ["dim", "  quoted     0.0015 PROS  (gasLimit 150000 × 10 gwei)"],
-    ["dim", "  charged    0.000034233 PROS"],
-    ["warn", "  · Budget locked 43.8× what the network charged."],
-  ],
-];
-
-async function runTerminal() {
-  const term = $("#term");
-  if (!term) return;
-  const write = (cls, text) => {
-    const span = el("span", { class: cls ? `t-${cls}` : null }, text);
-    term.append(span);
-    return span;
-  };
-  if (reduceMotion) {
-    for (const [cls, text] of SCRIPTS[1]) { write(cls === "cmd" ? "cmd" : cls, cls === "cmd" ? `$ ${text}` : text); term.append("\n"); }
-    return;
-  }
-  for (let round = 0; ; round = (round + 1) % SCRIPTS.length) {
-    term.textContent = "";
-    for (const [cls, text] of SCRIPTS[round]) {
-      if (cls === "cmd") {
-        write("p", "$ ");
-        const span = write("cmd", "");
-        const caret = el("span", { class: "caret" });
-        term.append(caret);
-        for (const ch of text) { span.textContent += ch; await sleep(22 + Math.random() * 30); }
-        caret.remove();
-        term.append("\n");
-        await sleep(420);
-      } else {
-        write(cls, text);
-        term.append("\n");
-        await sleep(110);
-      }
-    }
-    term.append(el("span", { class: "caret" }));
-    await sleep(3600);
-  }
-}
-
-/* ---------------------------------------------------------------- shared result UI */
-
-const MARK = { refuse: "✗", warn: "!", pass: "✓", info: "·" };
-
-function progress(out, steps) {
-  out.replaceChildren();
-  const list = el("ul", { class: "run-steps" }, steps.map((s) => el("li", {}, el("span", { class: "spin" }), s)));
-  out.append(list);
-  const items = [...list.children];
-  let i = 0;
-  items[0]?.classList.add("active");
-  let stopped = false;
-  (async () => {
-    while (!stopped && i < items.length - 1) {
-      await sleep(520);
-      if (stopped) break;
-      items[i].classList.replace("active", "done");
-      i += 1;
-      items[i].classList.add("active");
-    }
-  })();
-  return async () => {
-    stopped = true;
-    for (const item of items) { item.classList.remove("active"); item.classList.add("done"); }
-    await sleep(260);
-  };
-}
-
-function errorBox(out, title, message) {
-  out.replaceChildren(el("div", { class: "err-box result" }, el("b", {}, title), message));
-}
-
-function verdictBlock(kind, title, subtitle) {
-  const icon = { send: "✓", warn: "!", refuse: "✗", neutral: "·" }[kind];
-  return el("div", { class: `verdict ${kind}` }, el("span", { class: "vi" }, icon), el("div", {}, el("h3", {}, title), subtitle ? el("p", {}, subtitle) : null));
-}
-
-function checksList(checks) {
-  return el("ul", { class: "checks" }, checks.map((c, i) =>
-    el("li", { class: `lv-${c.level}`, style: `animation-delay:${reduceMotion ? 0 : i * 90}ms` },
-      el("span", { class: "mk" }, MARK[c.level] ?? "·"),
-      el("div", {}, el("span", { class: "id" }, c.id), c.message, c.fix && c.level !== "pass" ? el("span", { class: "fix" }, `Fix: ${c.fix}`) : null))));
-}
-
-/* ---------------------------------------------------------------- preflight tool */
+/* ---------------------------------------------------------------- shared preflight runs */
 
 const RUN = (n) => `0xa444f5e9${BigInt(n).toString(16).padStart(64, "0")}`;
 const SCENARIOS = {
@@ -248,6 +122,267 @@ const SCENARIOS = {
   low: { data: RUN(1), gasLimit: 25_000n, args: "--args 1 --gas-limit 25000" },
   padded: { data: RUN(1), gasLimit: 250_000n, args: "--args 1 --gas-limit 250000" },
 };
+
+// The public RPC allows about 500 requests in 5 minutes, so the same check is reused for a minute.
+const preflightCache = new Map();
+function runCheck(sender, key) {
+  const id = `${sender.toLowerCase()}|${key}`;
+  const hit = preflightCache.get(id);
+  if (hit && Date.now() - hit.at < 60_000) return hit.promise;
+  const s = SCENARIOS[key];
+  const promise = (async () => {
+    const { provider } = await connect();
+    return preflight(provider, { sponsor: CHALLENGE_SPONSOR, sender, to: REFERENCE_APP, data: s.data, value: s.value ?? 0n, gasLimit: s.gasLimit });
+  })();
+  preflightCache.set(id, { at: Date.now(), promise });
+  promise.catch(() => preflightCache.delete(id));
+  return promise;
+}
+
+/* Plain-English reading of a preflight result. */
+const SPONSOR_WORDS = {
+  Approved: "Yes, approved",
+  InsufficientBudget: "No, no budget for this account",
+  WrongTarget: "No, wrong contract",
+  WrongSelector: "No, function not allowed",
+  NonZeroValue: "No, it sends PROS along",
+  GasLimitTooHigh: "No, gas above the cap",
+  Paused: "No, the sponsor is paused",
+};
+const LEVEL = { refuse: "stop", warn: "warn", pass: "pass", info: "skip" };
+const RANK = { stop: 3, warn: 2, pass: 1, skip: 0 };
+const worst = (checks) => checks.map((c) => LEVEL[c.level] ?? "skip").reduce((w, s) => (RANK[s] > RANK[w] ? s : w), "skip");
+const byIds = (r, ids) => r.checks.filter((c) => ids.includes(c.id));
+
+function readRows(r) {
+  const q = r.quote;
+  const rows = {};
+
+  const sponsor = byIds(r, ["SPONSOR_DECISION"]);
+  if (sponsor.length) {
+    const state = worst(sponsor);
+    const name = r.sponsorDecision?.name;
+    rows.sponsor = { state, value: state === "pass" ? "Yes, approved" : SPONSOR_WORDS[name] ?? (name ? `No: ${name}` : "No") };
+  } else {
+    rows.sponsor = { state: "skip", value: "Not asked" };
+  }
+
+  const reverts = byIds(r, ["TARGET_REVERTS"]);
+  rows.call = reverts.length ? { state: "stop", value: "No, it reverts" } : { state: "pass", value: "Yes, in simulation" };
+
+  const gas = byIds(r, ["GAS_FLOOR", "GAS_PADDING", "GAS_LIMIT", "GAS_CAP", "FEE_TOO_LOW", "FEE_PADDING"]);
+  if (gas.length) {
+    const state = worst(gas);
+    const ids = gas.map((c) => c.id);
+    let value = `${num(q.gasLimit)} gas`;
+    if (ids.includes("GAS_CAP") && state === "stop") value = "Above the 300,000 cap";
+    else if (ids.includes("GAS_FLOOR")) value = `Too low, needs ${q.suggestedGasLimit !== null ? num(q.suggestedGasLimit) : "more"}`;
+    else if (ids.includes("GAS_PADDING") && q.suggestedGasLimit) value = `${num(q.gasLimit)}, needs ${num(q.suggestedGasLimit)}`;
+    else if (ids.includes("FEE_TOO_LOW")) value = "Fee below the network price";
+    rows.gas = { state, value };
+  } else {
+    rows.gas = { state: "skip", value: reverts.length ? "Not measured, call fails" : "Not measured" };
+  }
+
+  const budget = byIds(r, ["BUDGET", "VAULT_PRICE_CAP", "VAULT_EMPTY"]);
+  const state = budget.length ? worst(budget) : "skip";
+  if (state === "pass" && q.remainingWei !== null) rows.budget = { state, value: `${pros(q.reserveWei)} of ${pros(q.remainingWei)}` };
+  else if (state === "stop") rows.budget = { state, value: q.remainingWei !== null && BigInt(q.remainingWei) === 0n ? "No budget left" : "Not enough" };
+  else if (state === "warn") rows.budget = { state, value: "Tight" };
+  else rows.budget = { state: "skip", value: "Not checked" };
+  return rows;
+}
+
+const VERDICT_WORD = { send: "Safe to send", warn: "Works, but wastes budget", refuse: "Stop. Don't send it." };
+const KIND = { send: "send", warn: "warn", refuse: "stop" };
+
+function explain(r) {
+  const q = r.quote;
+  const has = (id, level) => r.checks.some((c) => c.id === id && (!level || c.level === level));
+  if (r.verdict === "send") {
+    return q.remainingWei !== null
+      ? `The sponsor will pay. Approval locks ${pros(q.reserveWei)} of this account's ${pros(q.remainingWei)} budget.`
+      : "The sponsor will pay for this exact transaction.";
+  }
+  if (r.verdict === "warn") {
+    if (has("GAS_PADDING") && q.suggestedGasLimit) {
+      const ratio = Number((q.gasLimit * 10n) / q.suggestedGasLimit) / 10;
+      return `The sponsor would pay, but ${num(q.gasLimit)} gas locks about ${ratio}× the budget the call needs. Keel suggests ${num(q.suggestedGasLimit)}.`;
+    }
+    return r.checks.find((c) => c.level === "warn")?.message ?? "";
+  }
+  if (has("TARGET_REVERTS")) return "The sponsor would approve it, then the call fails. The budget it reserved is lost anyway.";
+  if (has("SPONSOR_DECISION", "refuse")) return "The sponsor won't pay for this. Sent anyway, it can still land and charge the user.";
+  if (has("GAS_FLOOR", "refuse")) return `Too little gas: it runs out and fails. Keel suggests ${q.suggestedGasLimit !== null ? num(q.suggestedGasLimit) : "a higher limit"}.`;
+  return r.checks.find((c) => c.level === "refuse")?.message ?? "";
+}
+
+/* ---------------------------------------------------------------- hero: the live verdict card */
+
+const HERO = {
+  ok: { sender: ACCOUNTS.A, key: "ok", what: "Account A makes the call the sponsor allows." },
+  revert: { sender: ACCOUNTS.A, key: "revert", what: "Account A sends a call the app will reject." },
+  stranger: { sender: ACCOUNTS.C, key: "ok", what: "Account C, never approved by the sponsor, sends the same call." },
+  padded: { sender: ACCOUNTS.A, key: "padded", what: "Account A sends a normal call with a 250,000 gas limit." },
+};
+let heroToken = 0;
+
+function setRow(li, state, value) {
+  li.dataset.state = state;
+  const mk = $(".mk", li);
+  mk.textContent = { pass: "✓", warn: "!", stop: "✕", skip: "–" }[state] ?? "";
+  $(".rv", li).textContent = value ?? "";
+}
+
+async function runHero(name) {
+  const token = ++heroToken;
+  const pick = HERO[name];
+  $$(".seg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.hero === name)));
+  $("#hero-what").textContent = pick.what;
+  const rows = $$("#hero-rows li");
+  rows.forEach((li) => setRow(li, "pending", ""));
+  const box = $("#hero-verdict");
+  box.removeAttribute("data-kind");
+  box.classList.remove("landed");
+  $(".vv-word", box).textContent = "Checking";
+  $(".vv-why", box).textContent = "Asking the sponsor and simulating the call on Atlantic.";
+  try {
+    const r = await runCheck(pick.sender, pick.key);
+    if (token !== heroToken) return;
+    const read = readRows(r);
+    for (const li of rows) {
+      const row = read[li.dataset.row];
+      setRow(li, row.state, row.value);
+      await sleep(150);
+      if (token !== heroToken) return;
+    }
+    box.dataset.kind = KIND[r.verdict];
+    $(".vv-word", box).textContent = VERDICT_WORD[r.verdict];
+    $(".vv-why", box).textContent = explain(r);
+    void box.offsetWidth;
+    box.classList.add("landed");
+  } catch (error) {
+    if (token !== heroToken) return;
+    rows.forEach((li) => setRow(li, "skip", ""));
+    $(".vv-word", box).textContent = "Couldn't reach Atlantic";
+    $(".vv-why", box).textContent = errText(error);
+  }
+}
+
+function setupHero() {
+  $(".seg").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-hero]");
+    if (b) runHero(b.dataset.hero);
+  });
+  runHero("ok");
+}
+
+/* ---------------------------------------------------------------- tabs */
+
+const seen = new Set();
+function selectTab(name, focus = false) {
+  for (const tab of $$('.tabs [role="tab"]')) {
+    const on = tab.dataset.tab === name;
+    tab.setAttribute("aria-selected", String(on));
+    tab.tabIndex = on ? 0 : -1;
+    const panel = document.getElementById(tab.getAttribute("aria-controls"));
+    panel.hidden = !on;
+    if (on) {
+      panel.classList.remove("entering");
+      void panel.offsetWidth;
+      panel.classList.add("entering");
+      if (focus) tab.focus();
+    }
+  }
+  if (!seen.has(name) && trySeen) {
+    seen.add(name);
+    if (name === "after" && $("#wp-hash").value.trim()) runWhoPaid();
+    if (name === "before") runPreflight();
+  }
+}
+
+function setupTabs(listSel, attr, onSelect) {
+  const tabs = $$(`${listSel} [role="tab"]`);
+  tabs.forEach((tab, i) => {
+    tab.addEventListener("click", () => onSelect(tab.dataset[attr]));
+    tab.addEventListener("keydown", (e) => {
+      const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      const next = tabs[(i + d + tabs.length) % tabs.length];
+      onSelect(next.dataset[attr], true);
+    });
+  });
+}
+
+let trySeen = false;
+function setupTry() {
+  setupTabs(".tabs", "tab", selectTab);
+  $$("[data-tab-link]").forEach((a) => a.addEventListener("click", () => selectTab(a.dataset.tabLink)));
+  const target = $("#try");
+  if (!("IntersectionObserver" in window)) { trySeen = true; return; }
+  const io = new IntersectionObserver((entries) => {
+    if (!entries.some((e) => e.isIntersecting)) return;
+    io.disconnect();
+    trySeen = true;
+    const current = $('.tabs [aria-selected="true"]').dataset.tab;
+    selectTab(current);
+  }, { threshold: 0.25 });
+  io.observe(target);
+}
+
+/* ---------------------------------------------------------------- result building blocks */
+
+function progress(out, steps) {
+  out.replaceChildren();
+  const list = el("ul", { class: "run-steps" }, steps.map((s) => el("li", { "data-state": "skip" }, el("span", { class: "mk", "aria-hidden": "true" }), s)));
+  out.append(list);
+  const items = [...list.children];
+  let i = 0;
+  let stopped = false;
+  const mark = (item, state, cls) => { item.dataset.state = state; item.className = cls; $(".mk", item).textContent = state === "pass" ? "✓" : ""; };
+  mark(items[0], "pending", "active");
+  (async () => {
+    while (!stopped && i < items.length - 1) {
+      await sleep(480);
+      if (stopped) break;
+      mark(items[i], "pass", "done");
+      i += 1;
+      mark(items[i], "pending", "active");
+    }
+  })();
+  return async () => {
+    stopped = true;
+    items.forEach((item) => mark(item, "pass", "done"));
+    await sleep(200);
+  };
+}
+
+function errorBox(out, title, message) {
+  out.replaceChildren(el("div", { class: "err-box result", role: "alert" }, el("b", {}, title), el("p", {}, message)));
+}
+
+function verdictBlock(kind, title, subtitle) {
+  const icon = { send: "✓", warn: "!", refuse: "✕", neutral: "·" }[kind];
+  return el("div", { class: `verdict ${kind}` }, el("span", { class: "vi", "aria-hidden": "true" }, icon), el("div", {}, el("h3", {}, title), subtitle ? el("p", {}, subtitle) : null));
+}
+
+const MARK = { refuse: "✕", warn: "!", pass: "✓", info: "i" };
+function checksList(checks) {
+  return el("ul", { class: "checks" }, checks.map((c) =>
+    el("li", { class: `lv-${c.level}` },
+      el("span", { class: "ck", "aria-hidden": "true" }, MARK[c.level] ?? "·"),
+      el("div", {}, c.message, c.fix && c.level !== "pass" ? el("span", { class: "fix" }, `Fix: ${c.fix}`) : null, el("span", { class: "cid" }, c.id)))));
+}
+
+function bar(pct, tone) {
+  const b = el("div", { class: `bar${tone ? ` ${tone}` : ""}`, role: "presentation" }, el("i", { style: `--w:${Math.min(100, Math.max(pct, pct > 0 ? 1.2 : 0))}%` }));
+  requestAnimationFrame(() => requestAnimationFrame(() => b.classList.add("on")));
+  return b;
+}
+
+/* ---------------------------------------------------------------- before you sign */
+
 let scenario = "ok";
 
 function updateCli() {
@@ -261,52 +396,65 @@ function setupPreflight() {
     const b = e.target.closest("button[data-addr]");
     if (!b) return;
     sender.value = b.dataset.addr;
-    document.querySelectorAll("#pf-accounts button").forEach((x) => x.classList.toggle("active", x === b));
+    $$("#pf-accounts button").forEach((x) => x.classList.toggle("active", x === b));
     updateCli();
   });
-  $("#pf-scenarios").addEventListener("click", (e) => {
-    const b = e.target.closest("button[data-s]");
-    if (!b) return;
+  const radios = $$("#pf-scenarios button");
+  const choose = (b, focus) => {
     scenario = b.dataset.s;
-    document.querySelectorAll("#pf-scenarios button").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
+    radios.forEach((x) => { x.setAttribute("aria-checked", String(x === b)); x.tabIndex = x === b ? 0 : -1; });
+    if (focus) b.focus();
     updateCli();
+  };
+  radios.forEach((b, i) => {
+    b.tabIndex = b.getAttribute("aria-checked") === "true" ? 0 : -1;
+    b.addEventListener("click", () => choose(b));
+    b.addEventListener("keydown", (e) => {
+      const d = ["ArrowDown", "ArrowRight"].includes(e.key) ? 1 : ["ArrowUp", "ArrowLeft"].includes(e.key) ? -1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      choose(radios[(i + d + radios.length) % radios.length], true);
+    });
   });
   sender.addEventListener("input", () => {
-    document.querySelectorAll("#pf-accounts button").forEach((x) => x.classList.remove("active"));
+    $$("#pf-accounts button").forEach((x) => x.classList.toggle("active", x.dataset.addr.toLowerCase() === sender.value.trim().toLowerCase()));
     updateCli();
   });
-  $("#pf-run").addEventListener("click", runPreflight);
-  sender.addEventListener("keydown", (e) => { if (e.key === "Enter") runPreflight(); });
-  // Start with Account A selected so one press shows a live result.
+  $("#pf-run").addEventListener("click", () => runPreflight(true));
+  sender.addEventListener("keydown", (e) => { if (e.key === "Enter") runPreflight(true); });
   $("#pf-accounts button").click();
 }
 
-async function runPreflight() {
+// On a phone the result sits under the form, so a tap scrolls it into view.
+function bringIntoView(out) {
+  if (window.matchMedia("(max-width: 900px)").matches) out.scrollIntoView({ behavior: still() ? "auto" : "smooth", block: "start" });
+}
+
+async function runPreflight(userAction = false) {
   const out = $("#pf-out");
   const btn = $("#pf-run");
   const sender = $("#pf-sender").value.trim();
   if (!/^0x[0-9a-fA-F]{40}$/.test(sender)) {
-    errorBox(out, "That isn't an address.", "Paste a 0x address with 40 hex characters, or pick Account A, B or C.");
+    errorBox(out, "That isn't an address.", "Paste 0x followed by 40 hex characters, or pick account A, B or C.");
     return;
   }
-  const s = SCENARIOS[scenario];
   btn.disabled = true;
+  if (userAction === true) bringIntoView(out);
   const done = progress(out, [
     "Connecting to Pharos Atlantic",
-    "Checking chain, sponsor and target code",
-    "Simulating run() as the sender",
-    "Asking the node for the sponsored gas estimate",
-    "Asking ChallengeSponsor: checkPayment, willPay as signer",
-    "Checking budget, price cap and pool",
+    "Checking the sponsor and the app are real",
+    "Running the call in simulation",
+    "Measuring the gas a sponsored transaction needs",
+    "Asking the sponsor if it will pay",
+    "Comparing the cost with the budget left",
   ]);
   try {
-    const { provider } = await connect();
-    const r = await preflight(provider, { sponsor: CHALLENGE_SPONSOR, sender, to: REFERENCE_APP, data: s.data, value: s.value ?? 0n, gasLimit: s.gasLimit });
+    const r = await runCheck(sender, scenario);
     await done();
     renderPreflight(out, r);
   } catch (error) {
     await done();
-    errorBox(out, "Keel couldn't finish this check.", error?.shortMessage ?? error?.message ?? String(error));
+    errorBox(out, "Keel couldn't finish this check.", errText(error));
   } finally {
     btn.disabled = false;
   }
@@ -314,34 +462,37 @@ async function runPreflight() {
 
 function renderPreflight(out, r) {
   const q = r.quote;
-  const kind = r.verdict;
-  const sub = r.sponsorDecision ? `Sponsor's own answer: ${r.sponsorDecision.name}` : r.willPay === true ? "willPay returned true as the signer" : "The sponsor did not approve";
   const node = el("div", { class: "result" });
-  node.append(verdictBlock(kind, r.title, sub));
+  node.append(verdictBlock(r.verdict, VERDICT_WORD[r.verdict], explain(r)));
   node.append(checksList(r.checks));
 
-  const quote = el("div", { class: "quote" },
-    el("div", { class: "q" }, el("span", {}, "Gas limit"), el("b", {}, q.gasLimit.toLocaleString("en-US")), el("small", {}, q.suggestedGasLimit !== null ? `Keel suggests ${q.suggestedGasLimit.toLocaleString("en-US")}` : "no suggestion: the call reverts")),
-    el("div", { class: "q" }, el("span", {}, "Max fee"), el("b", {}, gwei(q.maxFeePerGas)), el("small", {}, q.sponsoredEstimate ? `sponsored estimate ${q.sponsoredEstimate.toLocaleString("en-US")} gas` : "")),
+  const figures = el("div", { class: "figures" },
+    el("div", { class: "fig" }, el("span", {}, "Gas limit"), el("b", {}, num(q.gasLimit)), el("small", {}, q.suggestedGasLimit !== null ? `Keel suggests ${num(q.suggestedGasLimit)}` : "No suggestion: the call fails")),
+    el("div", { class: "fig" }, el("span", {}, "Max fee"), el("b", {}, gwei(q.maxFeePerGas)), el("small", {}, q.sponsoredEstimate ? `Network estimate ${num(q.sponsoredEstimate)} gas` : "From the network's fee data")),
   );
   if (q.remainingWei !== null && q.remainingWei !== undefined) {
     const remaining = BigInt(q.remainingWei);
     const pct = remaining > 0n ? Number((q.reserveWei * 10000n) / remaining) / 100 : 100;
     const over = q.reserveWei > remaining;
-    const fill = el("i", { class: `fill ${over ? "fill-red" : "fill-teal"}`, style: `--w:${Math.min(100, Math.max(pct, 0.8))}%` });
-    quote.append(el("div", { class: "q meter" },
-      el("span", {}, "Approval would reserve, out of this account's budget"),
+    figures.append(el("div", { class: "fig wide" },
+      el("span", {}, "Approval would lock, out of this account's budget"),
       el("b", {}, `${pros(q.reserveWei)} of ${pros(remaining)}`),
-      el("div", { class: "bar" }, fill)));
-    requestAnimationFrame(() => requestAnimationFrame(() => fill.parentElement.parentElement.classList.add("in-view")));
+      bar(pct, over ? "hot" : "")));
   }
-  node.append(quote);
+  node.append(figures);
   out.replaceChildren(node);
 }
 
-/* ---------------------------------------------------------------- who paid tool */
+/* ---------------------------------------------------------------- after it lands */
 
 let receipts = [];
+const PLAIN_LABEL = {
+  "B control": "B's normal call",
+  "C names A in payerData": "C tries to use A's budget",
+  "A attaches value": "A sends PROS along",
+  "A run(0)": "A's call that fails",
+};
+const plain = (r) => PLAIN_LABEL[r.label] ?? r.label;
 
 async function loadReceipts() {
   try {
@@ -354,24 +505,21 @@ async function loadReceipts() {
 
 function setupWhoPaid() {
   const chips = $("#wp-samples");
-  for (const r of receipts) {
-    const b = el("button", { type: "button", "data-hash": r.hash }, r.label);
-    chips.append(b);
-  }
+  for (const r of receipts) chips.append(el("button", { type: "button", "data-hash": r.hash }, plain(r)));
   chips.addEventListener("click", (e) => {
     const b = e.target.closest("button[data-hash]");
     if (!b) return;
     $("#wp-hash").value = b.dataset.hash;
     chips.querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === b));
-    runWhoPaid();
+    sync();
+    runWhoPaid(true);
   });
   const input = $("#wp-hash");
   const btn = $("#wp-run");
   const sync = () => { btn.disabled = input.value.trim() === ""; };
-  input.addEventListener("input", () => { chips.querySelectorAll("button").forEach((x) => x.classList.remove("active")); sync(); });
-  btn.addEventListener("click", runWhoPaid);
-  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && input.value.trim()) runWhoPaid(); });
-  // Start on B's control receipt so the first press, or the first look, shows a real answer.
+  input.addEventListener("input", () => { chips.querySelectorAll("button").forEach((x) => x.classList.toggle("active", x.dataset.hash === input.value.trim())); sync(); });
+  btn.addEventListener("click", () => runWhoPaid(true));
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && input.value.trim()) runWhoPaid(true); });
   const first = chips.querySelector("button");
   if (first) { input.value = first.dataset.hash; first.classList.add("active"); }
   sync();
@@ -380,25 +528,26 @@ function setupWhoPaid() {
 const CLASS_COPY = {
   "sponsor-paid": { kind: "send", title: "The sponsor paid", who: "sponsor" },
   "sponsored-revert": { kind: "warn", title: "The sponsor paid for a call that failed", who: "burn" },
-  "sender-charged-rejection": { kind: "refuse", title: "The sender paid", who: "sender" },
+  "sender-charged-rejection": { kind: "refuse", title: "The user was charged", who: "sender" },
   "not-sponsored": { kind: "neutral", title: "Not a sponsored transaction", who: null },
   unclear: { kind: "neutral", title: "The numbers fit no fee rule", who: null },
 };
 
-async function runWhoPaid() {
+async function runWhoPaid(userAction = false) {
   const out = $("#wp-out");
   const btn = $("#wp-run");
   const hash = $("#wp-hash").value.trim();
   if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) {
-    errorBox(out, "That isn't a transaction hash.", "Paste 0x followed by 64 hex characters, or pick a recorded receipt.");
+    errorBox(out, "That isn't a transaction hash.", "Paste 0x followed by 64 hex characters, or pick an example.");
     return;
   }
   btn.disabled = true;
+  if (userAction === true) bringIntoView(out);
   const done = progress(out, [
-    "Reading the transaction and receipt",
-    "Reading the sender's balance before and after",
-    "Reading the sponsor's per-account budget before and after",
-    "Decoding QuotaReserved and matching the fee rules",
+    "Reading the transaction and its receipt",
+    "Reading the user's balance before and after",
+    "Reading the sponsor's budget for this account, before and after",
+    "Matching the numbers to Pharos fee rules",
   ]);
   try {
     const { provider } = await connect();
@@ -407,7 +556,7 @@ async function runWhoPaid() {
     renderWhoPaid(out, hash, receipt, attribution);
   } catch (error) {
     await done();
-    errorBox(out, "Keel couldn't read that transaction.", error?.shortMessage ?? error?.message ?? String(error));
+    errorBox(out, "Keel couldn't read that transaction.", errText(error));
   } finally {
     btn.disabled = $("#wp-hash").value.trim() === "";
   }
@@ -418,36 +567,43 @@ function renderWhoPaid(out, hash, r, a) {
   const node = el("div", { class: "result" });
   node.append(verdictBlock(copy.kind, copy.title, a.headline));
 
-  const senderNode = el("div", { class: `pnode${copy.who === "sender" ? " paid sender" : ""}` },
-    el("b", {}, "Sender"), el("small", {}, short(r.from)), el("small", {}, "paid"), el("small", { class: "amt" }, pros(a.senderDebitWei)));
-  const sponsorNode = el("div", { class: `pnode${copy.who === "sponsor" ? " paid sponsor" : copy.who === "burn" ? " paid burn" : ""}` },
-    el("b", {}, "Sponsor budget"), el("small", {}, r.payer ? short(r.payer) : "no payer"), el("small", {}, "budget moved"), el("small", { class: "amt" }, a.budgetDebitWei === null ? "n/a" : pros(a.budgetDebitWei)));
-  const link = el("div", { class: `plink ${copy.who === "sender" ? "to-right" : "to-left"}` }, copy.who ? el("i") : null);
-  node.append(el("div", { class: "payflow" }, sponsorNode, link, senderNode));
+  const budget = a.budgetDebitWei === null ? null : BigInt(a.budgetDebitWei);
+  const user = BigInt(a.senderDebitWei ?? 0n);
+  const top = [budget ?? 0n, user].reduce((m, x) => (x > m ? x : m), 1n);
+  const pct = (x) => Number((x * 10000n) / top) / 100;
+  node.append(el("div", { class: "trace" },
+    el("div", { class: `trace-row${copy.who === "burn" ? " burn" : ""}` },
+      el("span", {}, "Sponsor budget moved"),
+      bar(budget === null ? 0 : pct(budget), copy.who === "burn" ? "burn" : ""),
+      el("b", {}, budget === null ? "n/a" : pros(budget))),
+    el("div", { class: `trace-row${copy.who === "sender" ? " hot" : ""}` },
+      el("span", {}, "User balance moved"),
+      bar(pct(user), copy.who === "sender" ? "hot" : ""),
+      el("b", {}, pros(user)))));
 
   for (const n of a.notes) node.append(el("p", { class: "note-line" }, n));
 
-  node.append(el("div", { class: "quote" },
-    el("div", { class: "q" }, el("span", {}, "Quoted (gasLimit × maxFee)"), el("b", {}, pros(a.quotedWei)), el("small", {}, `${r.gasLimit.toLocaleString("en-US")} × ${gwei(r.maxFeePerGas)}`)),
-    el("div", { class: "q" }, el("span", {}, "Charged (gasUsed × price)"), el("b", {}, pros(a.actualFeeWei)), el("small", {}, `${r.gasUsed.toLocaleString("en-US")} × ${gwei(r.effectiveGasPrice)}`)),
+  node.append(el("div", { class: "figures" },
+    el("div", { class: "fig" }, el("span", {}, "Locked at approval"), el("b", {}, pros(a.quotedWei)), el("small", {}, `${num(r.gasLimit)} gas × ${gwei(r.maxFeePerGas)}`)),
+    el("div", { class: "fig" }, el("span", {}, "Charged by the network"), el("b", {}, pros(a.actualFeeWei)), el("small", {}, `${num(r.gasUsed)} gas × ${gwei(r.effectiveGasPrice)}`)),
   ));
   const checks = a.checks.map((c) => ({ id: c.id, level: c.pass ? "pass" : "refuse", message: c.label }));
-  node.append(el("div", { style: "margin-top:16px" }, el("span", { class: "class-tag" }, a.feeClass), el("span", { class: "class-tag" }, `type ${r.type}`), el("span", { class: "class-tag" }, `status ${r.status}`)));
-  node.append(el("div", { style: "margin-top:12px" }, checksList(checks)));
-  node.append(el("a", { class: "ext", href: `${EXPLORER}/tx/${hash}`, target: "_blank", rel: "noopener" }, `Open ${short(hash)} on the explorer ↗`));
+  node.append(checksList(checks));
+  node.append(el("div", { class: "tags" }, el("span", { class: "tag" }, a.feeClass), el("span", { class: "tag" }, `type ${r.type}`), el("span", { class: "tag" }, `status ${r.status}`), el("span", { class: "tag" }, `from ${short(r.from)}`)));
+  node.append(el("a", { class: "ext", href: `${EXPLORER}/tx/${hash}`, target: "_blank", rel: "noopener" }, `Open ${short(hash)} on PharosScan`));
   out.replaceChildren(node);
 }
 
-/* ---------------------------------------------------------------- proof */
+/* ---------------------------------------------------------------- evidence */
 
 function setupProof() {
   const list = $("#proof-list");
   for (const r of receipts) {
-    list.append(el("li", { "data-hash": r.hash },
-      el("span", { class: "st" }, ""),
-      el("div", { class: "pl-label" }, el("b", {}, r.label), el("a", { href: `${EXPLORER}/tx/${r.hash}`, target: "_blank", rel: "noopener" }, `${short(r.hash)} · block ${Number(r.blockNumber).toLocaleString("en-US")} ↗`)),
+    list.append(el("li", { "data-hash": r.hash, "data-state": "skip" },
+      el("span", { class: "mk", "aria-hidden": "true" }),
+      el("div", { class: "pl-label" }, el("b", {}, plain(r)), el("a", { href: `${EXPLORER}/tx/${r.hash}`, target: "_blank", rel: "noopener" }, `${short(r.hash)}, block ${num(r.blockNumber)}`)),
       el("span", { class: "pl-class" }, r.expect),
-      el("span", { class: "pl-live" }, "recorded")));
+      el("span", { class: "pl-live" }, "Recorded")));
   }
   $("#proof-run").addEventListener("click", runProof);
 }
@@ -456,32 +612,34 @@ async function runProof() {
   const btn = $("#proof-run");
   const summary = $("#proof-summary");
   btn.disabled = true;
-  const rows = [...document.querySelectorAll("#proof-list li")];
-  rows.forEach((row) => { row.className = ""; row.querySelector(".st").textContent = ""; row.querySelector(".pl-live").textContent = "waiting"; });
+  summary.classList.remove("ok");
+  const rows = $$("#proof-list li");
+  rows.forEach((row) => { row.className = ""; row.dataset.state = "skip"; $(".mk", row).textContent = ""; $(".pl-live", row).textContent = "Waiting"; });
   let passed = 0;
   try {
     const { provider } = await connect();
     for (const [i, row] of rows.entries()) {
       const expected = receipts[i];
-      row.classList.add("checking");
-      row.querySelector(".pl-live").textContent = "reading Atlantic…";
+      row.dataset.state = "pending";
+      $(".pl-live", row).textContent = "Reading Atlantic";
       try {
         const { attribution } = await inspect(provider, expected.hash, { sponsor: CHALLENGE_SPONSOR });
         const ok = attribution.ok && attribution.feeClass === expected.expect;
-        row.classList.remove("checking");
+        row.dataset.state = ok ? "pass" : "stop";
         row.classList.add(ok ? "pass" : "fail");
-        row.querySelector(".st").textContent = ok ? "✓" : "✗";
-        row.querySelector(".pl-live").textContent = ok ? `live: ${attribution.feeClass}, ${attribution.checks.length} checks pass` : `live: ${attribution.feeClass}`;
+        $(".mk", row).textContent = ok ? "✓" : "✕";
+        $(".pl-live", row).textContent = ok ? `Matches live, ${attribution.checks.length} checks pass` : `Live reads ${attribution.feeClass}`;
         if (ok) passed += 1;
       } catch (error) {
-        row.classList.remove("checking");
+        row.dataset.state = "stop";
         row.classList.add("fail");
-        row.querySelector(".st").textContent = "!";
-        row.querySelector(".pl-live").textContent = error?.shortMessage ?? error?.message ?? "error";
+        $(".mk", row).textContent = "!";
+        $(".pl-live", row).textContent = errText(error);
       }
-      await sleep(150);
+      await sleep(120);
     }
-    summary.textContent = passed === rows.length ? `PASS · ${passed}/${rows.length} re-read live from Atlantic` : `${passed}/${rows.length} matched`;
+    summary.textContent = passed === rows.length ? `All ${passed} match, read live from Atlantic` : `${passed} of ${rows.length} match`;
+    summary.classList.toggle("ok", passed === rows.length);
   } catch (error) {
     summary.textContent = error.message;
   } finally {
@@ -489,15 +647,24 @@ async function runProof() {
   }
 }
 
-/* ---------------------------------------------------------------- copy + rpc setting */
+/* ---------------------------------------------------------------- code tabs, copy, network setting, meters */
 
-function setupCopy() {
-  document.querySelectorAll("[data-copy]").forEach((b) => {
-    b.addEventListener("click", async () => {
-      const text = document.getElementById(b.dataset.copy).textContent;
-      try { await navigator.clipboard.writeText(text); b.textContent = "Copied"; } catch { b.textContent = "Select and copy"; }
-      setTimeout(() => (b.textContent = "Copy"), 1600);
-    });
+function setupCode() {
+  const show = (name, focus) => {
+    for (const tab of $$('.code-tabs [role="tab"]')) {
+      const on = tab.dataset.code === name;
+      tab.setAttribute("aria-selected", String(on));
+      tab.tabIndex = on ? 0 : -1;
+      document.getElementById(tab.getAttribute("aria-controls")).hidden = !on;
+      if (on && focus) tab.focus();
+    }
+  };
+  setupTabs(".code-tabs", "code", show);
+  const copy = $("#code-copy");
+  copy.addEventListener("click", async () => {
+    const visible = $$(".code-card pre").find((p) => !p.hidden);
+    try { await navigator.clipboard.writeText(visible.textContent); copy.textContent = "Copied"; } catch { copy.textContent = "Select and copy"; }
+    setTimeout(() => (copy.textContent = "Copy"), 1600);
   });
 }
 
@@ -509,7 +676,7 @@ function setupRpcSetting() {
   $("#rpc-save").addEventListener("click", async () => {
     try { localStorage.setItem("keel.rpc", input.value.trim() || DEFAULT_RPC); } catch { /* private mode */ }
     resetConnection();
-    status.textContent = "Checking…";
+    status.textContent = "Checking";
     await refreshBlock();
     show();
   });
@@ -520,35 +687,34 @@ function setupRpcSetting() {
     await refreshBlock();
     show();
   });
-  setTimeout(show, 2500);
+  setTimeout(show, 3000);
 }
 
-/* ---------------------------------------------------------------- run a tool once when it is first seen */
-
-function autoRunWhenSeen(selector, run) {
-  const target = $(selector);
-  if (!target || !("IntersectionObserver" in window)) return;
+function setupMeters() {
+  const targets = $$("[data-bars]");
+  if (!("IntersectionObserver" in window) || still()) { targets.forEach((t) => t.classList.add("in-view")); return; }
   const io = new IntersectionObserver((entries) => {
-    if (!entries.some((e) => e.isIntersecting)) return;
-    io.disconnect();
-    run();
-  }, { threshold: 0.35 });
-  io.observe(target);
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.classList.add("in-view");
+      io.unobserve(entry.target);
+    }
+  }, { threshold: 0.3 });
+  targets.forEach((t) => io.observe(t));
 }
 
 /* ---------------------------------------------------------------- start */
 
 async function main() {
-  setupReveal();
-  runTerminal();
-  setupCopy();
+  setupMeters();
+  setupCode();
   setupRpcSetting();
   setupPreflight();
+  setupHero();
   await loadReceipts();
   setupWhoPaid();
   setupProof();
-  autoRunWhenSeen("#check", runPreflight);
-  autoRunWhenSeen("#who", () => { if ($("#wp-hash").value.trim()) runWhoPaid(); });
+  setupTry();
   await refreshBlock();
   setInterval(() => { if (!document.hidden) refreshBlock(); }, 20_000);
 }

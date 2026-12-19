@@ -2,11 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Keel · Know before you sign a sponsored transaction</title>
-  <meta name="description" content="Keel is a preflight guard and fee-attribution tool for Pharos sponsored (0x53) transactions. It asks the sponsor, simulates the call and sizes gas before you sign, and tells you who paid after." />
-  <meta name="theme-color" content="#06121f" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Keel: check a gasless transaction before you sign it</title>
+  <meta name="description" content="Keel checks a Pharos sponsored transaction before you sign it: will the sponsor pay, will the call succeed, is the gas right. After it lands, Keel traces who was charged. Live on Pharos Atlantic, read-only." />
+  <meta name="theme-color" content="#060d1c" />
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="preload" href="fonts/funnel-display-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/funnel-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="styles.css" />
   <script type="importmap">
     { "imports": { "ethers": "./vendor/ethers.min.js" } }
@@ -14,231 +16,257 @@
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <header class="nav" id="top">
-    <a class="brand" href="#top" aria-label="Keel home">
-      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3v20M9 9h14M5 19c2.5 5.5 6.5 9 11 9s8.5-3.5 11-9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>Keel</span>
-    </a>
-    <nav class="nav-links" aria-label="Sections">
-      <a href="#story">Why</a>
-      <a href="#how">How</a>
-      <a href="#check">Check a call</a>
-      <a href="#who">Who paid</a>
-      <a href="#proof">Proof</a>
-      <a href="#use">Use it</a>
-    </nav>
-    <div class="nav-right">
-      <span class="live-badge" id="live-badge" title="Read live from Pharos Atlantic"><span class="dot"></span><span id="live-text">Connecting to Atlantic…</span></span>
-      <a class="nav-gh" href="https://github.com/sollid-web/keel" target="_blank" rel="noopener">GitHub</a>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="sea" aria-hidden="true"><i class="glow g1"></i><i class="glow g2"></i><i class="glow g3"></i></div>
+
+  <header class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="#top" aria-label="Keel, back to top">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4v19M10 10h12M6 19c2.4 5.3 6 8.5 10 8.5s7.6-3.2 10-8.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Keel</span>
+      </a>
+      <nav class="nav-links" aria-label="Sections">
+        <a href="#why">Why it matters</a>
+        <a href="#try">Try it</a>
+        <a href="#how">How it works</a>
+        <a href="#evidence">Evidence</a>
+        <a href="#use">Use it</a>
+      </nav>
+      <div class="nav-right">
+        <span class="live" id="live-badge" title="Read live from Pharos Atlantic testnet"><span class="dot" aria-hidden="true"></span><span id="live-text">Connecting</span></span>
+        <a class="btn btn-quiet btn-sm" href="https://github.com/sollid-web/keel" target="_blank" rel="noopener">GitHub</a>
+      </div>
     </div>
   </header>
 
-  <main>
-    <!-- HERO -->
-    <section class="hero">
-      <div class="hero-bg" aria-hidden="true">
-        <div class="orb orb-a"></div><div class="orb orb-b"></div>
-        <svg class="waves" viewBox="0 0 1440 320" preserveAspectRatio="none">
-          <path class="wave w1" d="M0,192 C240,150 480,240 720,200 C960,160 1200,230 1440,190 L1440,320 L0,320 Z"/>
-          <path class="wave w2" d="M0,230 C260,200 520,270 760,236 C1000,202 1220,262 1440,226 L1440,320 L0,320 Z"/>
-          <path class="wave w3" d="M0,262 C300,240 560,292 820,268 C1060,246 1260,288 1440,262 L1440,320 L0,320 Z"/>
-        </svg>
-        <div class="grid-lines"></div>
-      </div>
-      <div class="hero-inner">
+  <main id="main">
+    <!-- HERO: the claim, then a live verdict a judge can change in one tap -->
+    <section class="hero" id="top">
+      <div class="wrap hero-grid">
         <div class="hero-copy">
-          <p class="eyebrow">Pharos Atlantic · Build Gasless · Track 2</p>
-          <h1>Know before<br /><span class="grad">you sign.</span></h1>
-          <p class="lede">Sponsored transactions can still fail, burn the sponsor's budget, or charge the user. Keel asks the sponsor, simulates the call and sizes the gas <em>before</em> a type <code>0x53</code> transaction is signed. After it lands, Keel tells you who paid.</p>
+          <p class="context">For Pharos sponsored transactions</p>
+          <h1>Check a gasless transaction before you sign it.</h1>
+          <p class="lede">A sponsored transaction can still fail, waste the sponsor's budget, or charge the user. Keel tells you before you sign, and who was charged after.</p>
           <div class="cta-row">
-            <a class="btn btn-primary" href="#check">Check a live call</a>
-            <a class="btn btn-ghost" href="#who">Who paid for a hash?</a>
+            <a class="btn btn-primary" href="#try" data-tab-link="before">Check your own transaction</a>
+            <a class="btn btn-quiet" href="#try" data-tab-link="after">Trace a past one</a>
           </div>
-          <p class="hero-note">Reads the chain only. No wallet, no key, nothing is sent.</p>
+          <p class="assure">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 4 5v4.6c0 3.6 2.5 6.8 6 7.9 3.5-1.1 6-4.3 6-7.9V5l-6-2.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m7.3 10 1.9 1.9 3.6-3.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Live on Pharos testnet. Read-only, no wallet needed.
+          </p>
         </div>
-        <div class="terminal" aria-label="Keel command-line examples">
-          <div class="term-bar"><span></span><span></span><span></span><b>keel</b></div>
-          <pre class="term-body" id="term" aria-live="off"></pre>
+
+        <div class="verdict-card glass" id="hero-card">
+          <div class="vc-head">
+            <h2 class="vc-title">Live check</h2>
+            <span class="vc-block" id="hero-block">Pharos Atlantic</span>
+          </div>
+          <div class="seg" role="group" aria-label="Pick a transaction to check">
+            <button type="button" data-hero="ok" aria-pressed="true">Normal call</button>
+            <button type="button" data-hero="revert" aria-pressed="false">Call that fails</button>
+            <button type="button" data-hero="stranger" aria-pressed="false">Unapproved account</button>
+            <button type="button" data-hero="padded" aria-pressed="false">Too much gas</button>
+          </div>
+          <p class="vc-what" id="hero-what">Account A makes the call the sponsor allows.</p>
+          <ul class="vc-rows" id="hero-rows">
+            <li data-row="sponsor"><span class="mk" aria-hidden="true"></span><span class="rl">Sponsor agrees to pay</span><span class="rv"></span></li>
+            <li data-row="call"><span class="mk" aria-hidden="true"></span><span class="rl">The call succeeds</span><span class="rv"></span></li>
+            <li data-row="gas"><span class="mk" aria-hidden="true"></span><span class="rl">Gas limit fits</span><span class="rv"></span></li>
+            <li data-row="budget"><span class="mk" aria-hidden="true"></span><span class="rl">Budget covers it</span><span class="rv"></span></li>
+          </ul>
+          <div class="vc-verdict" id="hero-verdict" aria-live="polite">
+            <p class="vv-word">Checking</p>
+            <p class="vv-why">Reading the sponsor and the app on Atlantic.</p>
+          </div>
         </div>
-      </div>
-      <div class="stats" id="stats">
-        <div class="stat"><span class="num" data-count="15.6" data-suffix="×">0×</span><span class="lbl">budget locked vs. the fee charged, B's clean control</span></div>
-        <div class="stat"><span class="num warn" data-count="43.8" data-suffix="×">0×</span><span class="lbl">burned on a call that reverted after approval</span></div>
-        <div class="stat"><span class="num ok" data-count="9" data-suffix="/9">0/9</span><span class="lbl">isolation boundaries hold, checked read-only</span></div>
-        <div class="stat"><span class="num" data-count="0" data-suffix=" keys">0 keys</span><span class="lbl">needed to verify any of it</span></div>
       </div>
     </section>
 
-    <!-- STORY -->
-    <section class="section" id="story">
+    <!-- WHY: three real transactions, in plain words -->
+    <section class="section" id="why">
       <div class="wrap">
-        <p class="kicker reveal">The problem</p>
-        <h2 class="reveal">"Gasless" still costs someone.</h2>
-        <p class="sub reveal">On Pharos a sponsor contract pays gas through native <code>0x53</code> transactions. Three rules make that budget leak, and a receipt's status bit can't tell them apart. These are real receipts from Atlantic.</p>
-        <div class="cards3">
-          <article class="story-card reveal">
-            <div class="sc-head"><span class="pill pill-teal">Approved</span><span class="sc-num">01</span></div>
-            <h3>Approval locks the limit, not the gas used</h3>
-            <p>The sponsor reserves <code>gasLimit × maxFeePerGas</code> up front and never gives the difference back.</p>
-            <div class="bars" data-bars>
-              <div class="bar-row"><span>Locked</span><div class="bar"><i class="fill fill-teal" style="--w:100%"></i></div><b>0.00053477</b></div>
-              <div class="bar-row"><span>Charged</span><div class="bar"><i class="fill fill-dim" style="--w:6.4%"></i></div><b>0.000034266</b></div>
+        <h2 class="h2">"Gasless" still costs someone.</h2>
+        <p class="sub">Three real transactions on Atlantic. A wallet shows each one as plain success or failure. The money moved very differently.</p>
+        <div class="why-grid">
+          <article class="why-card">
+            <p class="why-num">15.6×</p>
+            <h3>Locked for a normal call</h3>
+            <p>To approve account B's clean call, the sponsor locked 0.00053477 PROS. The network charged 0.000034266. The difference is never returned.</p>
+            <div class="meters" data-bars>
+              <div class="meter"><span>Locked</span><i style="--w:100%" class="m-iris"></i></div>
+              <div class="meter"><span>Charged</span><i style="--w:6.4%" class="m-dim"></i></div>
             </div>
-            <a class="receipt-link" href="https://atlantic.pharosscan.xyz/tx/0x3a8d6a7aaa798c0113121efd32cf7e907b309bb9733a4f3de5b1949ff0a23258" target="_blank" rel="noopener">B's control · 0x3a8d…3258 ↗</a>
+            <a class="rcpt" href="https://atlantic.pharosscan.xyz/tx/0x3a8d6a7aaa798c0113121efd32cf7e907b309bb9733a4f3de5b1949ff0a23258" target="_blank" rel="noopener">View on PharosScan</a>
           </article>
-          <article class="story-card reveal">
-            <div class="sc-head"><span class="pill pill-amber">Approved, then reverted</span><span class="sc-num">02</span></div>
-            <h3>A revert still burns the reservation</h3>
-            <p>The sponsor said yes, the call failed, and the budget dropped by the full reservation anyway.</p>
-            <div class="bars" data-bars>
-              <div class="bar-row"><span>Burned</span><div class="bar"><i class="fill fill-red burn" style="--w:100%"></i></div><b>0.0015</b></div>
-              <div class="bar-row"><span>Charged</span><div class="bar"><i class="fill fill-dim" style="--w:2.3%"></i></div><b>0.000034233</b></div>
+          <article class="why-card">
+            <p class="why-num amber">43.8×</p>
+            <h3>Spent on a call that failed</h3>
+            <p>The sponsor approved account A's call, then the call reverted. The full 0.0015 PROS reservation was spent anyway, for nothing.</p>
+            <div class="meters" data-bars>
+              <div class="meter"><span>Spent</span><i style="--w:100%" class="m-amber"></i></div>
+              <div class="meter"><span>Charged</span><i style="--w:2.3%" class="m-dim"></i></div>
             </div>
-            <a class="receipt-link" href="https://atlantic.pharosscan.xyz/tx/0x81b1f09637389e99d6a9e96afbc7c89f53cdc343944968f3d8bed5a62748db03" target="_blank" rel="noopener">A's run(0) · 0x81b1…db03 ↗</a>
+            <a class="rcpt" href="https://atlantic.pharosscan.xyz/tx/0x81b1f09637389e99d6a9e96afbc7c89f53cdc343944968f3d8bed5a62748db03" target="_blank" rel="noopener">View on PharosScan</a>
           </article>
-          <article class="story-card reveal">
-            <div class="sc-head"><span class="pill pill-red">Refused, still included</span><span class="sc-num">03</span></div>
-            <h3>A refusal lands, and the user pays</h3>
-            <p>The sponsor declined, but the transaction was still included. The sender's own PROS paid the gas.</p>
-            <div class="flow" data-flow>
-              <span class="node">Sponsor<small>budget 0 → 0</small></span>
-              <span class="track"><i class="coin"></i></span>
-              <span class="node node-hot">Sender<small>paid 0.00002912</small></span>
+          <article class="why-card">
+            <p class="why-num coral">User charged</p>
+            <h3>A refused call still lands</h3>
+            <p>The sponsor said no, but the transaction was still included. Account C's own balance paid 0.00002912 PROS in gas.</p>
+            <div class="meters" data-bars>
+              <div class="meter"><span>Sponsor</span><i style="--w:0%" class="m-dim"></i><em>0</em></div>
+              <div class="meter"><span>User</span><i style="--w:100%" class="m-coral"></i></div>
             </div>
-            <a class="receipt-link" href="https://atlantic.pharosscan.xyz/tx/0xf64029d9a33b53a0b232e4d220982fa95f6f99c40fd58e579442985a7cfcbe41" target="_blank" rel="noopener">C's call · 0xf640…be41 ↗</a>
+            <a class="rcpt" href="https://atlantic.pharosscan.xyz/tx/0xf64029d9a33b53a0b232e4d220982fa95f6f99c40fd58e579442985a7cfcbe41" target="_blank" rel="noopener">View on PharosScan</a>
           </article>
         </div>
-        <p class="callout reveal">Status <code>0</code> looks the same for 02 and 03. One burned the sponsor's budget, the other charged the user. Keel tells them apart, and stops both before you sign.</p>
+        <p class="why-close">Keel tells these cases apart from the receipt, and stops the first two before anyone signs.</p>
       </div>
     </section>
 
-    <!-- HOW -->
-    <section class="section section-dark" id="how">
+    <!-- TRY: both live tools in one workbench -->
+    <section class="section" id="try">
       <div class="wrap">
-        <p class="kicker reveal">How Keel decides</p>
-        <h2 class="reveal">Six read-only checks, then a verdict.</h2>
-        <p class="sub reveal">Keel builds the same 8-field <code>PaymentContext</code> the Pharos node builds from a signed envelope, then asks the sponsor itself. Nothing is signed. Nothing costs gas.</p>
-        <ol class="pipeline" id="pipeline">
-          <li><span class="step-dot">1</span><b>Chain &amp; code</b><small>Right chain, real sponsor and target contracts</small></li>
-          <li><span class="step-dot">2</span><b>Simulate the call</b><small>Catch reverts like <code>ZeroInput()</code> before they burn budget</small></li>
-          <li><span class="step-dot">3</span><b>Size the gas</b><small>The node's own sponsored estimate, plus 20%</small></li>
-          <li><span class="step-dot">4</span><b>Ask the sponsor</b><small><code>checkPayment</code> for the reason, <code>willPay</code> as the signer</small></li>
-          <li><span class="step-dot">5</span><b>Budget &amp; pool</b><small>Reservation vs. what this account has left, price cap, pool</small></li>
-          <li><span class="step-dot verdict-dot">✓</span><b>Verdict</b><small>Send, resize, or refuse, with the reason and the fix</small></li>
+        <h2 class="h2">Try it on Atlantic.</h2>
+        <p class="sub">Both tools run Keel's real code in your browser, against the live testnet.</p>
+
+        <div class="bench glass">
+          <div class="tabs" role="tablist" aria-label="Keel tools">
+            <button role="tab" id="tab-before" aria-controls="panel-before" aria-selected="true" data-tab="before">Before you sign</button>
+            <button role="tab" id="tab-after" aria-controls="panel-after" aria-selected="false" tabindex="-1" data-tab="after">After it lands</button>
+          </div>
+
+          <div class="panel" role="tabpanel" id="panel-before" aria-labelledby="tab-before">
+            <div class="tool">
+              <div class="tool-form">
+                <p class="tool-q">Will the sponsor pay for this transaction?</p>
+                <label class="field">
+                  <span>Sender address</span>
+                  <input id="pf-sender" spellcheck="false" autocomplete="off" placeholder="0x…" />
+                </label>
+                <div class="chips" id="pf-accounts" role="group" aria-label="Test accounts">
+                  <button type="button" data-addr="0x6bbb0A68a299f7BA0D6E68f46680FDca877C9804">Account A</button>
+                  <button type="button" data-addr="0x3A8216111948cbAA4b0a7dec2864754Ae1Cd520c">Account B</button>
+                  <button type="button" data-addr="0x0A1E9b2e4667C92ae7650beAED7191EaE70998BC">Account C, never approved</button>
+                </div>
+                <span class="field-label" id="pf-call-label">Transaction</span>
+                <div class="options" id="pf-scenarios" role="radiogroup" aria-labelledby="pf-call-label">
+                  <button type="button" role="radio" aria-checked="true" data-s="ok"><b>Normal call</b><code>run(1)</code></button>
+                  <button type="button" role="radio" aria-checked="false" data-s="revert"><b>Call that fails</b><code>run(0)</code></button>
+                  <button type="button" role="radio" aria-checked="false" data-s="value"><b>Sends PROS along</b><code>run(1) + 1 wei</code></button>
+                  <button type="button" role="radio" aria-checked="false" data-s="low"><b>Too little gas</b><code>25,000 gas</code></button>
+                  <button type="button" role="radio" aria-checked="false" data-s="padded"><b>Too much gas</b><code>250,000 gas</code></button>
+                </div>
+                <button class="btn btn-primary btn-block" id="pf-run" type="button">Check this transaction</button>
+                <p class="cli-line">Same check in a terminal: <code id="pf-cli">keel preflight --sender 0x… --fn "run(uint256)" --args 1</code></p>
+              </div>
+              <div class="tool-out" id="pf-out" aria-live="polite">
+                <div class="empty"><p>Pick an account and a transaction, then check it.</p></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel" role="tabpanel" id="panel-after" aria-labelledby="tab-after" hidden>
+            <div class="tool">
+              <div class="tool-form">
+                <p class="tool-q">Who was charged, and how much budget moved?</p>
+                <label class="field">
+                  <span>Transaction hash</span>
+                  <input id="wp-hash" spellcheck="false" autocomplete="off" placeholder="0x… (64 characters)" />
+                </label>
+                <span class="field-label">Examples from Atlantic</span>
+                <div class="chips" id="wp-samples" role="group" aria-label="Example transactions"></div>
+                <button class="btn btn-primary btn-block" id="wp-run" type="button">Trace this transaction</button>
+                <p class="cli-line">Same check in a terminal: <code>keel inspect &lt;hash&gt;</code></p>
+              </div>
+              <div class="tool-out" id="wp-out" aria-live="polite">
+                <div class="empty"><p>Pick an example or paste any Atlantic transaction hash.</p></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- HOW: five plain steps, technical detail on request -->
+    <section class="section" id="how">
+      <div class="wrap">
+        <h2 class="h2">How Keel decides.</h2>
+        <p class="sub">Five read-only checks, in order. Nothing is signed and nothing costs gas.</p>
+        <ol class="steps">
+          <li><b>Checks the contracts are real</b><span>Right network, and both the sponsor and the app have code.</span></li>
+          <li><b>Runs the call in simulation</b><span>A call that would fail is stopped here, before it can burn budget.</span></li>
+          <li><b>Measures the gas</b><span>Uses the network's own estimate for a sponsored transaction, plus 20%.</span></li>
+          <li><b>Asks the sponsor itself</b><span>The same question the network asks when the transaction arrives.</span></li>
+          <li><b>Compares cost to budget</b><span>What approval would lock against what this account has left.</span></li>
         </ol>
-        <div class="verdicts reveal">
-          <div class="v v-send"><b>Safe to send</b><span>exit 0</span></div>
-          <div class="v v-warn"><b>Sendable, wastes budget</b><span>exit 2 · resize</span></div>
-          <div class="v v-refuse"><b>Do not send</b><span>exit 3 · reason + fix</span></div>
+        <div class="outcomes">
+          <div class="oc oc-send"><b>Send</b><span>Everything passes.</span></div>
+          <div class="oc oc-warn"><b>Resize</b><span>It works but wastes budget. Keel gives the right numbers.</span></div>
+          <div class="oc oc-stop"><b>Stop</b><span>It would fail or charge the user. Keel says why and how to fix it.</span></div>
         </div>
+        <details class="more">
+          <summary>Technical detail for developers</summary>
+          <div class="more-body">
+            <p>Keel builds the same 8-field <code>PaymentContext</code> the Pharos node builds from a signed type <code>0x53</code> envelope, then calls the sponsor's <code>checkPayment</code> for a reason code and <code>willPay</code> as the signer. Gas comes from <code>eth_estimateGas</code> with the <code>payer</code> field, plus 20% headroom. Approval reserves <code>gasLimit × maxFeePerGas</code>, so Keel compares that with the account's remaining budget, the vault price cap and the locked pool.</p>
+            <p>The CLI exits <code>0</code> for send, <code>2</code> for resize and <code>3</code> for stop, so a relayer or CI job can gate on it.</p>
+          </div>
+        </details>
       </div>
     </section>
 
-    <!-- LIVE: CHECK A CALL -->
-    <section class="section" id="check">
+    <!-- EVIDENCE -->
+    <section class="section" id="evidence">
       <div class="wrap">
-        <p class="kicker reveal">Live on Atlantic</p>
-        <h2 class="reveal">Will the sponsor pay for this call?</h2>
-        <p class="sub reveal">Pick an account and a call. Keel runs its real preflight against ChallengeSponsor on Atlantic, right now, from your browser.</p>
-        <div class="tool reveal">
-          <div class="tool-form">
-            <label class="field">
-              <span>Sender address</span>
-              <input id="pf-sender" spellcheck="false" autocomplete="off" placeholder="0x…" />
-            </label>
-            <div class="chips" id="pf-accounts">
-              <button type="button" data-addr="0x6bbb0A68a299f7BA0D6E68f46680FDca877C9804">Account A</button>
-              <button type="button" data-addr="0x3A8216111948cbAA4b0a7dec2864754Ae1Cd520c">Account B</button>
-              <button type="button" data-addr="0x0A1E9b2e4667C92ae7650beAED7191EaE70998BC">Account C (never granted)</button>
-            </div>
-            <span class="field-label">Call to ReferenceApp</span>
-            <div class="scenarios" id="pf-scenarios" role="radiogroup">
-              <button type="button" role="radio" aria-checked="true" data-s="ok"><b>run(1)</b><small>the allowed call</small></button>
-              <button type="button" role="radio" aria-checked="false" data-s="revert"><b>run(0)</b><small>reverts after approval</small></button>
-              <button type="button" role="radio" aria-checked="false" data-s="value"><b>run(1) + 1 wei</b><small>attaches value</small></button>
-              <button type="button" role="radio" aria-checked="false" data-s="low"><b>run(1) at 25,000 gas</b><small>too little gas</small></button>
-              <button type="button" role="radio" aria-checked="false" data-s="padded"><b>run(1) at 250,000 gas</b><small>padded limit</small></button>
-            </div>
-            <button class="btn btn-primary btn-block" id="pf-run" type="button">Run preflight</button>
-            <p class="cli-line">Same as <code id="pf-cli">keel preflight --sender 0xA… --fn "run(uint256)" --args 1</code></p>
-          </div>
-          <div class="tool-out" id="pf-out" aria-live="polite">
-            <div class="placeholder">
-              <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 6v28M14 14h20M8 30c3 8 9 12 16 12s13-4 16-12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
-              <p>Choose an account and a call, then run preflight.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- LIVE: WHO PAID -->
-    <section class="section section-tint" id="who">
-      <div class="wrap">
-        <p class="kicker reveal">Live on Atlantic</p>
-        <h2 class="reveal">Who paid for this transaction?</h2>
-        <p class="sub reveal">Paste any Atlantic transaction hash. Keel reads the receipt, the sender's balance and the sponsor's per-account budget at the block before and after, and the <code>QuotaReserved</code> log.</p>
-        <div class="tool reveal">
-          <div class="tool-form">
-            <label class="field">
-              <span>Transaction hash</span>
-              <input id="wp-hash" spellcheck="false" autocomplete="off" placeholder="0x… (64 hex characters)" />
-            </label>
-            <div class="chips" id="wp-samples"></div>
-            <button class="btn btn-primary btn-block" id="wp-run" type="button">Who paid?</button>
-            <p class="cli-line">Same as <code>keel inspect &lt;hash&gt;</code></p>
-          </div>
-          <div class="tool-out" id="wp-out" aria-live="polite">
-            <div class="placeholder">
-              <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="12" cy="24" r="6" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="36" cy="24" r="6" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M18 24h12" stroke="currentColor" stroke-width="2.5" stroke-dasharray="3 3"/></svg>
-              <p>Pick a recorded receipt or paste a hash.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- PROOF -->
-    <section class="section" id="proof">
-      <div class="wrap">
-        <p class="kicker reveal">On-chain evidence</p>
-        <h2 class="reveal">Four receipts. Re-read live, not trusted.</h2>
-        <p class="sub reveal">B's control and three boundaries, sent once with the official starter kit. Press the button and Keel re-reads each one from Atlantic and checks it still classifies as recorded. It's <code>npm run prove</code>, in your browser.</p>
-        <div class="proof reveal">
+        <h2 class="h2">Four real transactions, re-checked live.</h2>
+        <p class="sub">Account B's normal call and three boundary cases, sent once with the official starter kit. Press the button and Keel reads each one again from Atlantic.</p>
+        <div class="proof">
           <div class="proof-head">
-            <span id="proof-summary">Recorded classifications</span>
-            <button class="btn btn-small" id="proof-run" type="button">Re-verify all four on Atlantic</button>
+            <span id="proof-summary">Recorded results</span>
+            <button class="btn btn-quiet btn-sm" id="proof-run" type="button">Re-check all four on Atlantic</button>
           </div>
           <ul class="proof-list" id="proof-list"></ul>
         </div>
-        <div class="boundaries reveal">
-          <h3>Isolation boundaries, read-only</h3>
-          <p>From the brief: identity and call isolation. <code>keel boundaries --a … --b … --c …</code> runs all nine against live state, and <code>npm test</code> runs them against the starter kit's own contracts.</p>
-          <div class="btable">
-            <div class="brow bhead"><span>Case</span><span>Sponsor answers</span><span>Keel</span></div>
-            <div class="brow"><span>A sends <code>run(1)</code> (control)</span><span>Approved</span><span class="k-send">send</span></div>
-            <div class="brow"><span>B sends <code>run(1)</code>, independent of A</span><span>Approved</span><span class="k-send">send</span></div>
-            <div class="brow"><span>C names A in <code>payerData</code></span><span>InsufficientBudget</span><span class="k-refuse">refuse</span></div>
-            <div class="brow"><span>C submits a context claiming sender A</span><span><code>willPay</code> = false</span><span class="k-na">n/a</span></div>
-            <div class="brow"><span>A calls another contract</span><span>WrongTarget</span><span class="k-refuse">refuse</span></div>
-            <div class="brow"><span>A calls another function</span><span>WrongSelector</span><span class="k-refuse">refuse</span></div>
-            <div class="brow"><span>A attaches 1 wei</span><span>NonZeroValue</span><span class="k-refuse">refuse</span></div>
-            <div class="brow"><span>A asks for gas above the 300,000 cap</span><span>GasLimitTooHigh</span><span class="k-refuse">refuse</span></div>
-            <div class="brow brow-hot"><span>A sends <code>run(0)</code></span><span>Approved <em>(would burn budget)</em></span><span class="k-refuse">refuse</span></div>
+        <details class="more">
+          <summary>All nine isolation checks</summary>
+          <div class="more-body">
+            <p>One account can't spend another's budget or call anything else. <code>keel boundaries</code> runs all nine against live state, and <code>npm test</code> runs them against the starter kit's own contracts.</p>
+            <div class="btable" role="table" aria-label="Isolation checks">
+              <div class="brow bhead" role="row"><span role="columnheader">Case</span><span role="columnheader">Sponsor answers</span><span role="columnheader">Keel</span></div>
+              <div class="brow" role="row"><span role="cell">A sends <code>run(1)</code>, the control</span><span role="cell">Approved</span><span role="cell" class="k-send">Send</span></div>
+              <div class="brow" role="row"><span role="cell">B sends <code>run(1)</code>, separate from A</span><span role="cell">Approved</span><span role="cell" class="k-send">Send</span></div>
+              <div class="brow" role="row"><span role="cell">C names A as the payer</span><span role="cell">InsufficientBudget</span><span role="cell" class="k-stop">Stop</span></div>
+              <div class="brow" role="row"><span role="cell">C claims to be A in the context</span><span role="cell"><code>willPay</code> false</span><span role="cell" class="k-na">n/a</span></div>
+              <div class="brow" role="row"><span role="cell">A calls another contract</span><span role="cell">WrongTarget</span><span role="cell" class="k-stop">Stop</span></div>
+              <div class="brow" role="row"><span role="cell">A calls another function</span><span role="cell">WrongSelector</span><span role="cell" class="k-stop">Stop</span></div>
+              <div class="brow" role="row"><span role="cell">A sends 1 wei along</span><span role="cell">NonZeroValue</span><span role="cell" class="k-stop">Stop</span></div>
+              <div class="brow" role="row"><span role="cell">A asks for more than 300,000 gas</span><span role="cell">GasLimitTooHigh</span><span role="cell" class="k-stop">Stop</span></div>
+              <div class="brow brow-hot" role="row"><span role="cell">A sends <code>run(0)</code></span><span role="cell">Approved, would burn budget</span><span role="cell" class="k-stop">Stop</span></div>
+            </div>
           </div>
-        </div>
+        </details>
       </div>
     </section>
 
     <!-- USE IT -->
-    <section class="section section-dark" id="use">
+    <section class="section" id="use">
       <div class="wrap">
-        <p class="kicker reveal">Use it</p>
-        <h2 class="reveal">A CLI and a library. Put it in front of any signer.</h2>
-        <div class="use-grid">
-          <div class="code-card reveal">
-            <div class="code-head"><span>Terminal</span><button class="copy" data-copy="code-cli">Copy</button></div>
-<pre id="code-cli">git clone https://github.com/sollid-web/keel && cd keel
+        <h2 class="h2">Put Keel in front of any signer.</h2>
+        <p class="sub">A command-line tool and a JavaScript library. No keys needed to try it.</p>
+        <div class="who">
+          <div><b>Relayers and sponsors</b><span>Refuse bad transactions before they reach the chain, and size gas so budgets last.</span></div>
+          <div><b>Apps and wallets</b><span>Tell the user "this won't be sponsored, here's why" instead of charging them.</span></div>
+          <div><b>AI agents</b><span>Every transaction an agent proposes must pass Keel first. See <code>examples/agent-gate.mjs</code>.</span></div>
+          <div><b>Support teams</b><span>Paste a hash and see who was charged, how much budget moved, and why.</span></div>
+        </div>
+
+        <div class="code-card">
+          <div class="code-tabs" role="tablist" aria-label="Code examples">
+            <button role="tab" id="ctab-cli" aria-controls="code-cli" aria-selected="true" data-code="cli">Terminal</button>
+            <button role="tab" id="ctab-lib" aria-controls="code-lib" aria-selected="false" tabindex="-1" data-code="lib">JavaScript</button>
+            <button class="copy" type="button" id="code-copy">Copy</button>
+          </div>
+<pre id="code-cli" role="tabpanel" aria-labelledby="ctab-cli" tabindex="0">git clone https://github.com/sollid-web/keel && cd keel
 npm ci
 npm test          # offline, no keys
 npm run prove     # re-reads the receipts from Atlantic
@@ -246,10 +274,7 @@ npm run prove     # re-reads the receipts from Atlantic
 node cli/keel.mjs preflight --sender 0xYou --fn "run(uint256)" --args 1
 node cli/keel.mjs inspect 0xTxHash
 node cli/keel.mjs boundaries --a 0xA --b 0xB --c 0xC</pre>
-          </div>
-          <div class="code-card reveal">
-            <div class="code-head"><span>JavaScript</span><button class="copy" data-copy="code-lib">Copy</button></div>
-<pre id="code-lib">import { connect, preflight, CHALLENGE_SPONSOR } from "keel-pharos";
+<pre id="code-lib" role="tabpanel" aria-labelledby="ctab-lib" tabindex="0" hidden>import { connect, preflight, CHALLENGE_SPONSOR } from "keel-pharos";
 
 const r = await preflight(connect(), {
   sponsor: CHALLENGE_SPONSOR,
@@ -259,21 +284,15 @@ const r = await preflight(connect(), {
 });
 if (r.verdict === "refuse") throw new Error(r.checks[0].message);
 // sign with r.quote.gasLimit and r.quote.maxFeePerGas</pre>
-          </div>
         </div>
-        <div class="who-grid reveal">
-          <div><b>Relayers &amp; sponsors</b><span>Refuse bad drafts before they reach the chain, and size gas so budgets last.</span></div>
-          <div><b>Apps &amp; wallets</b><span>Tell the user "this won't be sponsored, here's why" instead of charging them.</span></div>
-          <div><b>AI agents</b><span>Gate every transaction an agent proposes. See <code>examples/agent-gate.mjs</code>.</span></div>
-          <div><b>Support &amp; ops</b><span>Paste a hash: who paid, how much budget moved, and why.</span></div>
-        </div>
-        <div class="doc-links reveal">
-          <a href="https://github.com/sollid-web/keel/blob/main/docs/SETUP.md" target="_blank" rel="noopener">Setup guide ↗</a>
-          <a href="https://github.com/sollid-web/keel/blob/main/docs/USAGE.md" target="_blank" rel="noopener">Usage &amp; API ↗</a>
-          <a href="https://github.com/sollid-web/keel/blob/main/docs/HOW-IT-WORKS.md" target="_blank" rel="noopener">How it works ↗</a>
-          <a href="https://github.com/sollid-web/keel/blob/main/docs/TROUBLESHOOTING.md" target="_blank" rel="noopener">Troubleshooting ↗</a>
-          <a href="https://github.com/sollid-web/keel/blob/main/SUBMISSION_PROOF.md" target="_blank" rel="noopener">Submission proof ↗</a>
-        </div>
+
+        <nav class="docs" aria-label="Documentation">
+          <a href="https://github.com/sollid-web/keel/blob/main/docs/SETUP.md" target="_blank" rel="noopener">Setup guide</a>
+          <a href="https://github.com/sollid-web/keel/blob/main/docs/USAGE.md" target="_blank" rel="noopener">Usage and API</a>
+          <a href="https://github.com/sollid-web/keel/blob/main/docs/HOW-IT-WORKS.md" target="_blank" rel="noopener">How it works</a>
+          <a href="https://github.com/sollid-web/keel/blob/main/docs/TROUBLESHOOTING.md" target="_blank" rel="noopener">Troubleshooting</a>
+          <a href="https://github.com/sollid-web/keel/blob/main/SUBMISSION_PROOF.md" target="_blank" rel="noopener">Submission proof</a>
+        </nav>
       </div>
     </section>
   </main>
@@ -281,13 +300,13 @@ if (r.verdict === "refuse") throw new Error(r.checks[0].message);
   <footer class="footer">
     <div class="wrap footer-inner">
       <div>
-        <b>Keel</b> · preflight guard and fee attribution for Pharos sponsored transactions · MIT
-        <p class="fine">Chain 688689 · ChallengeSponsor 0xfa21…431B · ReferenceApp 0x8C8b…0983. This page only reads; it never signs or sends.</p>
+        <p><b>Keel</b> checks Pharos sponsored transactions before signing and traces who was charged after. MIT licence.</p>
+        <p class="fine">Pharos Build Gasless, Track 2. Chain 688689, ChallengeSponsor 0xfa21…431B, ReferenceApp 0x8C8b…0983. This page only reads; it never signs or sends.</p>
       </div>
-      <details class="rpc-setting">
-        <summary>RPC setting</summary>
+      <details class="net-setting">
+        <summary>Network setting</summary>
         <label>RPC URL <input id="rpc-url" spellcheck="false" /></label>
-        <div class="rpc-actions"><button class="btn btn-small" id="rpc-save" type="button">Use this RPC</button><button class="btn btn-small btn-ghost-dark" id="rpc-reset" type="button">Reset</button></div>
+        <div class="net-actions"><button class="btn btn-quiet btn-sm" id="rpc-save" type="button">Use this RPC</button><button class="btn btn-ghost btn-sm" id="rpc-reset" type="button">Reset</button></div>
         <p class="fine" id="rpc-status"></p>
       </details>
     </div>
