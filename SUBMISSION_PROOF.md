@@ -138,7 +138,32 @@ A status of `0` does not say who paid. C's receipt and this one look alike until
 
 ## Boundaries that do not need a transaction
 
-`keel preflight` refuses each of these before anything is signed: `run(0)` (the call reverts, so a sponsored revert would burn the reservation), C on any call (no budget), a wrong target, a wrong function, a non-zero value, and a gas limit above the 300000 cap. `keel boundaries` runs all of them at once, read-only. `npm test` runs them against the starter kit's ChallengeSponsor on a local chain, and checks that no budget moved and no block was produced.
+The Step 2 guide allows the second boundary to be "a reproducible preflight decision: inputs, decision, and reason". Keel records each one that way. Every row is read-only: run the command and you get the same decision and reason. Sponsor is ChallengeSponsor `0xfa219F1493D5ee63cEbC266327E40F0A299D431B`, target is ReferenceApp `0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983`, chain 688689.
+
+| Inputs | Decision | Reason Keel gives |
+| --- | --- | --- |
+| Sender A, `run(0)` | refuse (exit 3) | `TARGET_REVERTS`: the call reverts (`ZeroInput()`), so an approval would burn the reservation. The sponsor itself would approve it. |
+| Sender C, `run(1)` | refuse (exit 3) | `SPONSOR_DECISION` InsufficientBudget and `BUDGET`: C was never granted |
+| Sender C, `run(1)`, `payerData` naming A | refuse (exit 3) | InsufficientBudget: the budget is the signer's (C), not the account named in `payerData` |
+| Sender A, `run(1)` with 1 wei | refuse (exit 3) | `SPONSOR_DECISION` NonZeroValue |
+| Sender A, `ping()` (another function) | refuse (exit 3) | `SPONSOR_DECISION` WrongSelector |
+| Sender A, `run(1)` sent to another contract | refuse (exit 3) | `SPONSOR_DECISION` WrongTarget |
+| Sender A, `run(1)`, gas limit 300001 | refuse (exit 3) | `SPONSOR_DECISION` GasLimitTooHigh and `GAS_CAP` |
+| Sender A, `run(1)`, gas limit 25000 | refuse (exit 3) | `GAS_FLOOR`: below what the call plus `willPay` need, so it would run out of gas |
+| Sender A, `run(1)`, Keel's own sizing | send (exit 0) | Sponsor Approved, `willPay` true as the signer, budget covers the reservation |
+
+To reproduce, with A and C from the table in [Network](#network):
+
+```bash
+node cli/keel.mjs preflight --sender <A> --fn "run(uint256)" --args 0
+node cli/keel.mjs preflight --sender <C> --fn "run(uint256)" --args 1
+node cli/keel.mjs preflight --sender <A> --fn "run(uint256)" --args 1 --value 1
+node cli/keel.mjs preflight --sender <A> --fn "ping()"
+node cli/keel.mjs preflight --sender <A> --fn "run(uint256)" --args 1 --gas-limit 25000
+node cli/keel.mjs boundaries --a <A> --b <B> --c <C>     # all of the isolation cases at once
+```
+
+`npm test` runs the same decisions against the starter kit's ChallengeSponsor and ReferenceApp on a local chain with chain id 688689, and checks that no budget moved and no block was produced. The live page runs the `run(0)`, Account C, value and 25000-gas rows in the browser.
 
 ## Fee attribution
 
