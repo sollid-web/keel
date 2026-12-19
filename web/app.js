@@ -186,7 +186,7 @@ function readRows(r) {
 
   const budget = byIds(r, ["BUDGET", "VAULT_PRICE_CAP", "VAULT_EMPTY"]);
   const state = budget.length ? worst(budget) : "skip";
-  if (state === "pass" && q.remainingWei !== null) rows.budget = { state, value: `${pros(q.reserveWei)} of ${pros(q.remainingWei)}` };
+  if (state === "pass" && q.remainingWei !== null) rows.budget = { state, value: `${pros(q.reserveWei).replace(" PROS", "")} of ${pros(q.remainingWei)}` };
   else if (state === "stop") rows.budget = { state, value: q.remainingWei !== null && BigInt(q.remainingWei) === 0n ? "No budget left" : "Not enough" };
   else if (state === "warn") rows.budget = { state, value: "Tight" };
   else rows.budget = { state: "skip", value: "Not checked" };
@@ -226,6 +226,11 @@ const HERO = {
   padded: { sender: ACCOUNTS.A, key: "padded", what: "Account A sends a normal call with a 250,000 gas limit." },
 };
 let heroToken = 0;
+// The card walks through the four cases once on its own, so a judge sees every verdict without a
+// click. Any tap stops it; reduced motion and an off-screen card skip it. One pass keeps RPC use low.
+const TOUR = ["ok", "revert", "stranger", "padded"];
+let touring = !still();
+let heroVisible = true;
 
 function setRow(li, state, value) {
   li.dataset.state = state;
@@ -261,6 +266,14 @@ async function runHero(name) {
     $(".vv-why", box).textContent = explain(r);
     void box.offsetWidth;
     box.classList.add("landed");
+    const next = TOUR[TOUR.indexOf(name) + 1];
+    if (touring && next) {
+      setTimeout(function step() {
+        if (!touring || token !== heroToken) return;
+        if (!heroVisible || document.hidden) { setTimeout(step, 1500); return; }
+        runHero(next);
+      }, 5200);
+    }
   } catch (error) {
     if (token !== heroToken) return;
     rows.forEach((li) => setRow(li, "skip", ""));
@@ -272,8 +285,13 @@ async function runHero(name) {
 function setupHero() {
   $(".seg").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-hero]");
-    if (b) runHero(b.dataset.hero);
+    if (!b) return;
+    touring = false;
+    runHero(b.dataset.hero);
   });
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver((entries) => { heroVisible = entries[0].isIntersecting; }, { threshold: 0.4 }).observe($("#hero-card"));
+  }
   runHero("ok");
 }
 
@@ -526,8 +544,8 @@ function setupWhoPaid() {
 }
 
 const CLASS_COPY = {
-  "sponsor-paid": { kind: "send", title: "The sponsor paid", who: "sponsor" },
-  "sponsored-revert": { kind: "warn", title: "The sponsor paid for a call that failed", who: "burn" },
+  "sponsor-paid": { kind: "send", title: "Paid from the sponsor's budget", who: "sponsor" },
+  "sponsored-revert": { kind: "warn", title: "Sponsor budget spent on a call that failed", who: "burn" },
   "sender-charged-rejection": { kind: "refuse", title: "The user was charged", who: "sender" },
   "not-sponsored": { kind: "neutral", title: "Not a sponsored transaction", who: null },
   unclear: { kind: "neutral", title: "The numbers fit no fee rule", who: null },
@@ -573,18 +591,18 @@ function renderWhoPaid(out, hash, r, a) {
   const pct = (x) => Number((x * 10000n) / top) / 100;
   node.append(el("div", { class: "trace" },
     el("div", { class: `trace-row${copy.who === "burn" ? " burn" : ""}` },
-      el("span", {}, "Sponsor budget moved"),
+      el("span", {}, "Sponsor's budget"),
       bar(budget === null ? 0 : pct(budget), copy.who === "burn" ? "burn" : ""),
       el("b", {}, budget === null ? "n/a" : pros(budget))),
     el("div", { class: `trace-row${copy.who === "sender" ? " hot" : ""}` },
-      el("span", {}, "User balance moved"),
+      el("span", {}, "User's balance"),
       bar(pct(user), copy.who === "sender" ? "hot" : ""),
       el("b", {}, pros(user)))));
 
   for (const n of a.notes) node.append(el("p", { class: "note-line" }, n));
 
   node.append(el("div", { class: "figures" },
-    el("div", { class: "fig" }, el("span", {}, "Locked at approval"), el("b", {}, pros(a.quotedWei)), el("small", {}, `${num(r.gasLimit)} gas × ${gwei(r.maxFeePerGas)}`)),
+    el("div", { class: "fig" }, el("span", {}, "Most it could lock"), el("b", {}, pros(a.quotedWei)), el("small", {}, `${num(r.gasLimit)} gas × ${gwei(r.maxFeePerGas)}`)),
     el("div", { class: "fig" }, el("span", {}, "Charged by the network"), el("b", {}, pros(a.actualFeeWei)), el("small", {}, `${num(r.gasUsed)} gas × ${gwei(r.effectiveGasPrice)}`)),
   ));
   const checks = a.checks.map((c) => ({ id: c.id, level: c.pass ? "pass" : "refuse", message: c.label }));
