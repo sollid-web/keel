@@ -238,17 +238,18 @@ Options: `--sponsor`, `--target`, `--rpc` (or `KEEL_RPC`). `--broadcast` reads t
 
 ## Web page
 
-The live page at [keel-eight-olive.vercel.app](https://keel-eight-olive.vercel.app) runs the same `sdk/` code in the browser. It has three live tools:
+The live page at [keel-eight-olive.vercel.app](https://keel-eight-olive.vercel.app) runs the same `sdk/` code in the browser. It has four live parts:
 
-- **Will the sponsor pay?** Runs `preflight` for Account A, B, C or any address, on `run(1)`, `run(0)`, `run(1)` with value, a too-small gas limit, or a padded one.
-- **Who paid?** Runs `inspect` on any Atlantic hash, or on the four recorded receipts.
-- **Proof.** Re-reads the four recorded receipts from Atlantic, like `npm run prove`.
+- **Live check** (top of the page). Runs `preflight` on four fixed cases: A's normal call, A's `run(0)`, C (never approved) and A with a 250,000 gas limit, and shows the verdict in plain words.
+- **Before you sign.** Runs `preflight` for Account A, B, C or any address, on `run(1)`, `run(0)`, `run(1)` with value, a too-small gas limit, or a padded one.
+- **After it lands.** Runs `inspect` on any Atlantic hash, or on the four recorded receipts.
+- **Evidence.** Re-reads the four recorded receipts from Atlantic, like `npm run prove`.
 
 How it's built and served:
 
 | Piece | Where | Notes |
 | --- | --- | --- |
-| Page | `web/index.html`, `web/styles.css`, `web/app.js` | Plain HTML, CSS and a JavaScript module. No framework. |
+| Page | `web/index.html`, `web/styles.css`, `web/app.js` | Plain HTML, CSS and a JavaScript module. No framework. Fonts in `web/fonts/` (Funnel Display and Funnel Sans, SIL Open Font License, `web/fonts/OFL.txt`). |
 | Library | `sdk/`, copied unchanged | Loaded through an import map that points `ethers` at `vendor/ethers.min.js`. |
 | Build | `node scripts/build-web.mjs` (or `npm run build:web`) | Writes `dist/`. Needs `ethers` installed. |
 | RPC | the browser calls Atlantic directly | If that fails, the page falls back to `/api/rpc` on the same site. |
