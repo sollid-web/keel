@@ -18,6 +18,19 @@ Checked against Atlantic on 18 December 2026, with no key:
 
 The official starter kit's `./lab proof-pack` returned `PROOF_PACK_READY` with `secretScanPassed: true` and five confirmed transactions. The fifth is Account A's direct, self-paid `willPay` call ([`0xd3e6…0ce8`](https://atlantic.pharosscan.xyz/tx/0xd3e6cf7032c8574f955ae53d4a604a49287958107667cabd800b306a332f0ce8), type `0x02`), not a sponsored receipt.
 
+## What the challenge asks for, and where it is
+
+| Required | Where |
+| --- | --- |
+| Reusable source code | `cli/`, `sdk/` (MIT). [README](README.md) |
+| README: what it is, intended use, how to run | [README.md](README.md), with [docs/SETUP.md](docs/SETUP.md), [docs/USAGE.md](docs/USAGE.md), [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) |
+| Verification scripts and exact commands | `npm test`, `npm run prove`, `node cli/keel.mjs boundaries ...` (below) |
+| Initial account and quota snapshots | [Snapshots](#initial-account-and-quota-snapshots) below, and [evidence/quota-snapshots.json](evidence/quota-snapshots.json) |
+| Confirmed hashes, including B's control | [Control](#control) and the boundaries below, and [evidence/README.md](evidence/README.md) |
+| Two boundaries, at least one on chain | Three on chain: C declined, A with value declined, A's `run(0)` approved then reverted. Plus preflight refusals before signing. |
+| Fee-attribution write-up | [Fee attribution](#fee-attribution) below |
+| No private keys | None in the repository |
+
 ## Read-only boundaries, live
 
 With the same three accounts, these commands check every isolation boundary against Atlantic's current state without sending anything:
@@ -44,6 +57,18 @@ A reviewer can run the same two commands with fresh accounts.
 | Account C | `0x0A1E9b2e4667C92ae7650beAED7191EaE70998BC` |
 
 A was granted 0.02 PROS, B 0.01 PROS, C nothing. Each wallet also holds about 0.02 PROS of its own, which is what pays the fee when the sponsor declines.
+
+## Initial account and quota snapshots
+
+Read from Atlantic at the block before the first of Keel's recorded receipts for each account. Budget is `remainingBudgetWei` on ChallengeSponsor. Balance is the account's own PROS, which pays the fee when the sponsor declines.
+
+| Account | Block | Budget | Own balance |
+| --- | --- | --- | --- |
+| C | 34618156 | 0 (never granted) | 0.019979 PROS |
+| A | 34618182 | 0.02 PROS | 0.019979 PROS |
+| B | 34618199 | 0.01 PROS | 0.019979 PROS |
+
+After the receipts below: A 0.0185 PROS (only `run(0)` reserved budget), B 0.00946523 PROS (the control), C 0. The same values, with the blocks after each receipt, are in [evidence/quota-snapshots.json](evidence/quota-snapshots.json), and `npm test` checks that file against the receipts.
 
 ## Control
 
